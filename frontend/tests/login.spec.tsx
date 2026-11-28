@@ -220,7 +220,7 @@ describe('Componente Login', () => {
     const user = userEvent.setup();
     render(<Login />);
 
-    const googleBtn = screen.getByRole('button', { name: 'Entrar com Google' });
+    const googleBtn = screen.getByRole('button', { name: 'Continuar com Google' });
     await user.click(googleBtn);
 
     expect(signInWithPopup).toHaveBeenCalledTimes(1);
@@ -232,7 +232,7 @@ describe('Componente Login', () => {
     const user = userEvent.setup();
     render(<Login />);
 
-    await user.click(screen.getByRole('button', { name: 'Entrar com Google' }));
+    await user.click(screen.getByRole('button', { name: 'Continuar com Google' }));
 
     const alerta = await screen.findByRole('alert');
     expect(alerta).toHaveTextContent('A janela do Google foi fechada. Você pode tentar novamente.');
@@ -244,7 +244,7 @@ describe('Componente Login', () => {
     const user = userEvent.setup();
     render(<Login />);
 
-    await user.click(screen.getByRole('button', { name: 'Entrar com Google' }));
+    await user.click(screen.getByRole('button', { name: 'Continuar com Google' }));
 
     const alerta = await screen.findByRole('alert');
     expect(alerta).toHaveTextContent('O navegador bloqueou a janela. Permita popups para este site e tente novamente.');

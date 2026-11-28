@@ -85,10 +85,17 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      target: dev
     environment:
       BACKEND_URL: http://backend:8000
+      CHOKIDAR_USEPOLLING: "true"
     ports:
       - "3000:3000"
+    volumes:
+      # Bind mount para o Vite HMR enxergar alterações em tempo real no host.
+      - ./frontend:/app
+      # Preserva os binários Linux de node_modules instalados dentro da imagem.
+      - /app/node_modules
     depends_on:
       - backend
 

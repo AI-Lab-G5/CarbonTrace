@@ -9,7 +9,7 @@ export function AuthPage() {
     <aside className="auth-intro">
       <h2>Cada registro conta.<br/><span>Cada escolha também.</span></h2>
       <p>Organize suas unidades, registre os consumos e entenda as emissões da sua empresa em um só lugar.</p>
-      <div className="auth-note"><span aria-hidden="true">↗</span><p>Um espaço para transformar dados do dia a dia em decisões mais conscientes.</p></div>
+      <div className="auth-note"><p>Consumos mensais organizados por unidade, com fatores versionados e memória de cálculo rastreável.</p></div>
     </aside>
     <Login key={initialMode} initialMode={initialMode}/>
   </div>;

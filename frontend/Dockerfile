@@ -1,5 +1,5 @@
-# Estágio 1: Build da aplicação React + TypeScript + Vite
-FROM node:22-alpine AS builder
+# Estágio 1: Ambiente de desenvolvimento com Vite HMR (target: dev)
+FROM node:22-alpine AS dev
 
 WORKDIR /app
 
@@ -7,8 +7,14 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-# Copia o código-fonte e compila
+# Copia o código-fonte (em dev via compose, montado por volume ./frontend:/app)
 COPY . .
+
+EXPOSE 3000
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "3000"]
+
+# Estágio 2: Build de produção da aplicação React + TypeScript + Vite
+FROM dev AS builder
 RUN npm run build
 
 # Estágio 2: Nginx servindo os estáticos e atuando como proxy reverso para o backend
