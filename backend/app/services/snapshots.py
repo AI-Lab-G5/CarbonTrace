@@ -94,10 +94,10 @@ def lancamentos_da_competencia(
             Lancamento(
                 unidade_id=dados["unidade_id"],
                 unidade_nome=unidade.get("nome") or dados["unidade_id"],
-                # Regiao = UF, enquanto a definicao do Tech Lead (#34)
-                # nao chega. Unidade sem UF nao some do total: cai em
-                # "--", visivel na tela como cadastro a corrigir.
-                regiao=unidade.get("uf") or "--",
+                # Contrato J4 (#34): regiao = UF em 2 letras maiusculas,
+                # preservada no snapshot. Unidade sem UF nao some do total:
+                # cai em "--", visivel na tela como cadastro a corrigir.
+                regiao=(unidade.get("uf") or "").strip().upper() or "--",
                 fonte_id=dados["fonte_id"],
                 escopo=dados["escopo"],
                 emissao_kg_co2e=para_decimal(

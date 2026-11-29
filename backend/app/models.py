@@ -189,7 +189,12 @@ class Consolidado(BaseModel):
 
 
 class TotalRegiaoSaida(BaseModel):
-    regiao: str = Field(description="UF da unidade, enquanto a #34 nao redefine")
+    regiao: str = Field(
+        description=(
+            "UF da unidade em 2 letras maiusculas, preservada no snapshot; "
+            "'--' quando a unidade nao possui UF cadastrada."
+        )
+    )
     emissao_kg_co2e: Decimal
     unidades: int
 
