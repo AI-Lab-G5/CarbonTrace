@@ -10,17 +10,21 @@ export function Footer({ compact = false }: { compact?: boolean }) {
         </div>
         <div className="footer-affiliation">
           <p className="footer-affiliation-label">Conhecimento que conecta a nossa equipe</p>
-          <div className="institution-logos" role="group" aria-label="Instituições de origem da equipe">
+          <div className="institution-logos" role="group" aria-label="Instituições de origem da equipe e identidade do projeto">
             <figure>
               <div className="institution-logo-frame"><img src="/brand/unb.png" alt="Logo da UnB" width="300" height="150" loading="lazy" decoding="async"/></div>
               <figcaption>Universidade de Brasília</figcaption>
             </figure>
             <figure>
               <div className="institution-logo-frame"><div className="ai-lab-logo">
-                <img src="/brand/ai-lab-unb.png" alt="Logo do AI Lab UnB" width="400" height="138" loading="lazy" decoding="async"/>
-                <img className="ai-lab-wordmark" src="/brand/ai-lab-unb.png" alt="" aria-hidden="true" width="400" height="138" loading="lazy" decoding="async"/>
+                <img src="/brand/ai-lab-unb.png" alt="Logo do AI Lab UnB" width="392" height="159" loading="lazy" decoding="async"/>
+                <img className="ai-lab-wordmark" src="/brand/ai-lab-unb.png" alt="" aria-hidden="true" width="392" height="159" loading="lazy" decoding="async"/>
               </div></div>
               <figcaption>AI Lab UnB</figcaption>
+            </figure>
+            <figure>
+              <div className="institution-logo-frame"><img src="/brand/carbontrace-symbol.svg" alt="Símbolo do CarbonTrace" width="112" height="96" loading="lazy" decoding="async"/></div>
+              <figcaption>CarbonTrace</figcaption>
             </figure>
           </div>
         </div>

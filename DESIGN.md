@@ -1,6 +1,6 @@
 ---
 name: CarbonTrace
-description: Consciência em cada dado — tecnologia ambiental em preto e verde.
+description: Inventário de emissões em CO₂e para redes de varejo e franquias — arquitetura editorial escura em preto mineral e verde sólido.
 colors:
   accent: "#00e599"
   accent-dark: "#00b377"
@@ -16,6 +16,14 @@ colors:
   landing-text-muted: "#9eafa4"
   landing-caption: "#8d9b92"
   landing-border: "#243329"
+  hero-surface: "#040705"
+  hero-surface-elevated: "#0a120d"
+  hero-hairline: "#1a2d22"
+  hero-hairline-strong: "#4c745e"
+  hero-ink: "#f2f6f3"
+  hero-ink-secondary: "#a7bab0"
+  hero-ink-muted: "#849a8e"
+  hero-cta-ink: "#03100a"
   selected-bg: "#0b2119"
   selected-border: "#174d3b"
   institution-bg: "#0d1510"
@@ -35,53 +43,64 @@ colors:
   google-border: "#8e918f"
   google-hover: "#232325"
 typography:
-  display-max:
-    fontFamily: '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif'
-    fontSize: "5rem"
+  hero-wordmark:
+    fontFamily: "'Orbitron', 'Instrument Sans', system-ui, sans-serif"
+    fontSize: "clamp(1.35rem, 9.75cqw, 7.65rem)"
     fontWeight: 650
-    lineHeight: 1.06
-    letterSpacing: "-0.035em"
+    lineHeight: 0.96
+    letterSpacing: "0.045em"
+    textTransform: "uppercase"
+  hero-lead:
+    fontFamily: "'Instrument Sans', \"Segoe UI\", system-ui, -apple-system, Roboto, Arial, sans-serif"
+    fontSize: "clamp(1.18rem, 1.8vw, 1.48rem)"
+    fontWeight: 500
+    lineHeight: 1.35
+    letterSpacing: "-0.018em"
   headline-max:
-    fontFamily: '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif'
+    fontFamily: "'Instrument Sans', \"Segoe UI\", system-ui, -apple-system, Roboto, Arial, sans-serif"
     fontSize: "3.2rem"
     fontWeight: 650
     lineHeight: 1.12
     letterSpacing: "-0.035em"
   workspace-title-max:
-    fontFamily: '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif'
+    fontFamily: "'Instrument Sans', \"Segoe UI\", system-ui, -apple-system, Roboto, Arial, sans-serif"
     fontSize: "2.3rem"
     fontWeight: 700
     lineHeight: 1.2
     letterSpacing: "-0.03em"
   body:
-    fontFamily: '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif'
+    fontFamily: "'Instrument Sans', \"Segoe UI\", system-ui, -apple-system, Roboto, Arial, sans-serif"
     fontSize: "1rem"
     fontWeight: 400
     lineHeight: 1.55
   body-copy:
-    fontFamily: '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif'
+    fontFamily: "'Instrument Sans', \"Segoe UI\", system-ui, -apple-system, Roboto, Arial, sans-serif"
     fontSize: "1rem"
     fontWeight: 400
-    lineHeight: 1.8
+    lineHeight: 1.65
   field-label:
-    fontFamily: '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif'
+    fontFamily: "'Instrument Sans', \"Segoe UI\", system-ui, -apple-system, Roboto, Arial, sans-serif"
     fontSize: "0.88rem"
     fontWeight: 500
     lineHeight: 1.55
   action:
-    fontFamily: '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif'
+    fontFamily: "'Instrument Sans', \"Segoe UI\", system-ui, -apple-system, Roboto, Arial, sans-serif"
     fontSize: "0.95rem"
     fontWeight: 700
   landing-action:
-    fontFamily: '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif'
+    fontFamily: "'Instrument Sans', \"Segoe UI\", system-ui, -apple-system, Roboto, Arial, sans-serif"
     fontSize: "0.95rem"
-    fontWeight: 650
+    fontWeight: 600
     lineHeight: 1.55
   eyebrow:
-    fontFamily: '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif'
+    fontFamily: "'Instrument Sans', \"Segoe UI\", system-ui, -apple-system, Roboto, Arial, sans-serif"
     fontSize: "0.7rem"
     fontWeight: 700
     letterSpacing: "0.12em"
+  source-meta:
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    fontSize: "0.875rem"
+    fontWeight: 400
   google-action:
     fontFamily: '"Google Sans Button", Arial, sans-serif'
     fontSize: "14px"
@@ -89,7 +108,7 @@ typography:
     lineHeight: "20px"
 rounded:
   nav-action: "6px"
-  landing-action: "8px"
+  landing-action: "6px"
   field: "10px"
   navigation: "12px"
   card: "14px"
@@ -122,10 +141,10 @@ components:
     padding: "0.78rem 1.5rem"
   button-landing:
     backgroundColor: "{colors.accent}"
-    textColor: "{colors.bg}"
+    textColor: "{colors.hero-cta-ink}"
     typography: "{typography.landing-action}"
     rounded: "{rounded.landing-action}"
-    padding: "0.9rem 1.2rem"
+    padding: "0.85rem 1.75rem"
   button-ghost:
     backgroundColor: "transparent"
     textColor: "{colors.muted}"
@@ -164,211 +183,177 @@ components:
 
 ## Overview
 
-**Creative North Star: "Consciência em cada dado"**
+**Direção Editorial: Precisão Monolítica em Preto Mineral e Verde Sólido**
 
-A direção verbal vem da própria interface aprovada: tecnologia ambiental com uma presença escura, clara nas ações e humana na apresentação da equipe. O preto organiza o espaço; o verde concentra as chamadas, o foco e os destaques. A esfera com folha conecta visualmente dados e meio ambiente. Esta documentação captura o sistema existente, sem propor uma nova identidade.
+O CarbonTrace é uma plataforma de inventário de emissões de gases de efeito estufa (CO₂e) para redes de varejo e franquias. A apresentação pública foi reformulada em 27/11/2026 (ciclo `/impeccable overdrive → colorize → critique → polish`) para abandonar frases genéricas de marketing, gradientes decorativos, setas genéricas (`↗`, `↓`) e a antiga esfera verde com folha e etiquetas flutuantes.
 
-A apresentação pública usa títulos expressivos, respiro e ilustração. As telas de trabalho usam a mesma paleta com cards, formulários e hierarquia orientada à coleta e consulta. Essa diferença de densidade é intencional; não transforma o layout de uma página em regra de todas as telas.
+Na nova hero section (`frontend/src/components/Hero.tsx`), o próprio nome **CarbonTrace** assume o protagonismo absoluto em tipografia display monolítica geométrica/cinética em caixa alta (`Orbitron 650`), apoiado por um campo cartográfico de curvas de nível (`CarbonTopography.tsx`, Marching Squares em HTML5 Canvas 2D), declaração direta do produto e índice estrutural estático das quatro fontes reais contempladas (`Eletricidade`, `Diesel`, `Gasolina`, `GLP`).
 
-Fotografias, nomes e links da equipe preservam a dimensão humana. As marcas da UnB e do AI Lab UnB identificam a origem da equipe. O Google mantém sua identidade própria dentro da variante escura. O painel claro para as instituições foi explicitamente substituído pelo rodapé escuro, com o texto “.lab” branco e o símbolo “A” colorido.
+As telas autenticadas preservam a mesma identidade em preto e verde com maior densidade operacional para gestão de unidades, registro de consumos e rastreabilidade de fatores. Fotografias, nomes e links da equipe preservam a dimensão humana; UnB e AI Lab UnB identificam a origem acadêmica no rodapé escuro; o Google mantém sua identidade própria no controle de acesso.
 
 **Key Characteristics:**
 
-- Preto como base, verde como destaque e superfícies escuras com diferenças tonais sutis.
-- Tipografia de sistema, títulos de abertura expressivos e informações operacionais mais compactas.
-- Cards de cantos suaves, ações de trabalho em cápsula e chamadas públicas com cantos discretos.
-- Movimento com pausa e preferência de movimento reduzido respeitada.
-- Equipe real, origem acadêmica visível e marcas externas reconhecíveis.
+- Base escura em preto e preto mineral (`#040705`) com verde sólido de marca (`#00e599`) reservado ao destaque nominal (`Trace`), ação primária, foco e curvas-índice da topografia.
+- Tipografia auto-hospedada: `Orbitron` (peso variável `400–900`, usada em `650` caixa alta) exclusiva para o wordmark monolítico da hero e `Instrument Sans` (pesos `400–700`) para interface, títulos editoriais e corpo, com algarismos tabulares em metadados e valores.
+- Ausência total de gradientes decorativos, halos neon, frases-clichê, eyebrows/kickers acima do título principal, setas Unicode genéricas e cards/pills flutuantes na hero.
+- Topografia interativa de isolinhas em Canvas 2D com pausa automática fora da viewport e suporte integral a `prefers-reduced-motion` e `forced-colors`.
+- Equipe real, origem acadêmica visível (UnB / AI Lab UnB) e marcas externas reconhecíveis.
 
-**Escopo e fontes.** Captura inicial em 03/11/2026, atualizada após o refinamento de 04/11/2026, a partir de `frontend/src/index.css`, `App.css`, `workspace.css`, `landing.css` e dos componentes renderizados. A ordem efetiva é: estilos globais, componentes, área de trabalho e página pública. A largura atual do container vem da sobrescrita em `workspace.css`. O código possui tokens semânticos compartilhados para controles, texto de apoio e superfícies selecionadas; os nomes normalizados deste documento também registram medidas existentes.
-
-**Estado da captura.** Os tokens registram a implementação atual. O refinamento corrigiu contraste dos campos e placeholders, textos auxiliares funcionais, alvos de toque, hierarquia do acesso móvel e recuperação dos formulários. A documentação não representa uma certificação de acessibilidade; as limitações remanescentes estão no fim do arquivo.
+**Escopo e fontes.** Captura inicial em 03/11/2026, refinada em 04/11/2026 e atualizada em 27/11/2026 após o revamp da hero section (`Hero.tsx`, `CarbonTopography.tsx`, `HomePage.tsx`, `Topbar.tsx`, `index.css`, `landing.css`, `App.css`, `workspace.css`, `index.html`, `App.tsx`). Fontes auto-hospedadas em `frontend/public/fonts/` (`orbitron-latin.woff2` e `instrument-sans-latin*.woff2`) com `preload` no `<head>`.
 
 ## Colors
 
-Uma paleta de preto, cinzas e verdes profundos sustenta um único acento verde vivo. Os valores canônicos estão no frontmatter; as descrições abaixo explicam seu uso.
+Uma paleta de preto puro, preto mineral e cinzas esverdeados derivados sustenta um único acento verde vivo (`#00e599`), aplicado por blocos sólidos sem gradientes decorativos na hero. Os valores canônicos estão no frontmatter; as descrições abaixo definem seus papéis.
 
 ### Primary
 
-- **Verde de consciência — `accent`:** ações principais, foco, navegação selecionada, números de emissão e ênfases dos títulos.
-- **Verde profundo — `accent-dark`:** apoio ao acento em barras e indicadores.
-- **Verde de interação — `accent-hover`:** resposta visual dos botões principais.
+- **Verde de marca — `accent` (`#00e599`):** parte `"Trace"` do wordmark monolítico, ação primária, foco visível, navegação selecionada, números de emissão e curvas-índice da topografia.
+- **Verde profundo — `accent-dark` (`#00b377`):** estado pressionado (`:active`) da ação principal e apoio em barras de progresso.
+- **Verde de interação — `accent-hover` (`#33ecad`):** resposta `:hover` das ações principais.
 
-### Neutral
+### Hero Surface & Solid Ink Roles (Colorize — 27/11/2026)
 
-- **Preto de base — `bg`:** fundo integral e texto sobre o botão verde.
-- **Preto suave — `bg-soft`:** campos, conteúdo recolhível e áreas internas de suporte.
-- **Grafite de superfície — `card`:** base dos cards; algumas áreas recebem gradiente verde-escuro por cima.
-- **Linha de grafite — `line`:** bordas de superfícies e divisórias discretas, sem servir como único indicador de um campo.
-- **Contorno de controle — `control-border` e `control-border-hover`:** limites distinguíveis dos campos e ações secundárias, com reforço de interação. Placeholders usam o cinza auxiliar, sem opacidade reduzida.
-- **Branco de leitura — `text`:** títulos e informação prioritária.
-- **Cinza auxiliar — `muted`:** rótulos e informações secundárias na área de trabalho.
-- **Cinzas esverdeados — `landing-text-muted` e `landing-caption`:** apoio editorial na página pública e no rodapé.
+- **Preto mineral — `hero-surface` (`#040705`):** superfície sólida integral da hero (sem gradientes).
+- **Preto mineral elevado — `hero-surface-elevated` (`#0a120d`):** estado `:hover` de superfícies interativas escuras (`.nav-access`, `.hero-motion-control`).
+- **Linha estrutural — `hero-hairline` (`#1a2d22`):** divisórias arquitetônicas da hero, grade das fontes contempladas e borda inferior da topbar na home.
+- **Linha interativa — `hero-hairline-strong` (`#4c745e`):** borda de `.nav-access` e sublinhado de `.hero-secondary-link` (contraste `4.05:1` sobre `#040705` e `4.21:1` sobre `#000000`, aprovado em WCAG 1.4.11 ≥ 3:1).
+- **Branco mineral — `hero-ink` (`#f2f6f3`):** parte `"Carbon"` do wordmark, declaração principal e nomes das fontes (contraste `18.55:1` sobre `#040705` — AAA).
+- **Prata esverdeado — `hero-ink-secondary` (`#a7bab0`):** descrição de apoio da hero (contraste `9.92:1` — AAA).
+- **Cinza mineral — `hero-ink-muted` (`#849a8e`):** metadados de unidade/escopo, nota de convite corporativo e controle de movimento (contraste `6.74:1` — AA+).
+- **Tinta sobre acento — `hero-cta-ink` (`#03100a`):** texto da ação primária sobre `#00e599` (`11.70:1` — AAA), `#33ecad` (`13.11:1`) e `#00b377` (`8.52:1`).
+
+### Neutral (Workspace & Seções Complementares)
+
+- **Preto de base — `bg` (`#000000`):** fundo geral da aplicação e texto sobre botões operacionais verdes.
+- **Preto suave — `bg-soft` (`#0e0e0e`):** campos, conteúdo recolhível e áreas internas de suporte.
+- **Grafite de superfície — `card` (`#141414`):** base dos cards operacionais.
+- **Linha de grafite — `line` (`#262626`):** divisórias discretas da área autenticada.
+- **Contorno de controle — `control-border` e `control-border-hover`:** limites distinguíveis dos campos e ações secundárias.
+- **Branco de leitura — `text` (`#f3f4f6`):** títulos e informação prioritária.
+- **Cinza auxiliar — `muted`, `landing-text-muted` e `landing-caption`:** rótulos e apoio editorial.
 - **Verde de seleção — `selected-bg` e `selected-border`:** navegação ativa e confirmações contextuais.
-- **Superfície institucional — `institution-bg` e `institution-border`:** apresentação escura das logos de origem da equipe.
-- **Preto translúcido — `topbar-bg`:** barra superior fixa, com desfoque do conteúdo ao fundo.
+- **Superfície institucional — `institution-bg` e `institution-border`:** apresentação escura das marcas UnB e AI Lab UnB.
+- **Preto translúcido — `topbar-bg`:** barra superior fixa, com desfoque de fundo.
 
 ### Estados e exceções de marca
 
-- `status-loading*` usa azul para carregamento; `status-success*` usa verde; `status-error*` usa vermelho. A informação também possui texto ou ícone.
-- `google-*` documenta a variante escura do acesso Google. A fonte Google Sans Button e o “G” colorido são exclusivos desse controle.
-- As cores das fotos e dos símbolos institucionais não são novos acentos de interface. Preservar os assets locais e as proporções das marcas.
+- `status-loading*` usa azul; `status-success*` usa verde; `status-error*` usa vermelho, sempre acompanhados de texto ou ícone.
+- `google-*` documenta a variante escura do acesso Google (`Google Sans Button` e "G" colorido exclusivos).
+- As cores das fotos da equipe e dos símbolos institucionais (UnB e AI Lab UnB) não introduzem novos acentos de interface.
 
-**The Black and Green Rule.** Preservar a base preta e o acento verde ao ampliar a interface. Não introduzir uma nova paleta de marca como efeito colateral de um refinamento.
+**The Black and Green Rule.** Preservar a base preta/preto mineral e o acento verde sólido `#00e599` ao ampliar a interface. Não introduzir gradientes decorativos nem novas cores de marca na hero.
 
-**The Brand Exception Rule.** Manter as cores de identidade de Google, UnB e AI Lab UnB. No rodapé, a adaptação branca se aplica ao texto “.lab”; o símbolo “A” conserva suas cores.
+**The Brand Exception Rule.** Manter as cores de identidade de Google, UnB e AI Lab UnB. No rodapé, a adaptação branca se aplica ao texto `.lab`; o símbolo `A` conserva suas cores.
 
 ## Typography
 
-**Display Font:** a mesma pilha de sistema utilizada no corpo, com Segoe UI preferencial no Windows.
+**Display Font (Hero Wordmark):** `Orbitron` (auto-hospedada em `/fonts/orbitron-latin.woff2`, fonte variável `400–900` usada em peso `650`, caixa alta, `letter-spacing: 0.045em`), reservada exclusivamente ao wordmark monolítico `CARBONTRACE` na hero section.
 
-**Body Font:** a pilha `typography.body`, sem carregamento de uma fonte externa para o texto geral.
+**Body & UI Font:** `Instrument Sans` (auto-hospedada em `/fonts/instrument-sans-latin*.woff2`, pesos `400–700`), com fallback para `"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif`. Usada em títulos de seção (`h2`), declarações editoriais, navegação, corpo, botões e formulários.
 
-**Label/Mono Font:** rótulos usam a família do corpo. Detalhes técnicos da conexão utilizam `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`.
+**Mono / Measurement Font:** `ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` usada apenas em dados técnicos reais: metadados de unidade/escopo (`kWh · Escopo 2`, `L · Escopo 1`, `kg · Escopo 1`) e detalhes de conexão da API.
 
-**Character:** títulos fortes e compactos conduzem a apresentação; corpo e rótulos dão suporte à leitura e aos formulários. A exceção tipográfica do Google não se estende aos demais componentes.
+**Character:** contraste arquitetônico entre o wordmark geométrico/cinético em caixa alta (`Orbitron 650`) e a precisão limpa de `Instrument Sans`. Sem kickers ou eyebrows acima do `<h1>` na hero; o nome da marca sustenta o primeiro plano sozinho. Fórmulas químicas como `CO₂e` usam `<sub className="chem-sub">2</sub>` para renderizar o dígito na mesma família tipográfica sem fallback de glifo.
 
 ### Hierarchy
 
-- **Display:** abertura pública, com `clamp(3rem, 5.7vw, 5rem)`. O token `display-max` registra o limite superior, não um tamanho fixo para todas as telas.
-- **Headline:** títulos de seção públicos, com `clamp(2rem, 3.5vw, 3.2rem)` e o limite documentado em `headline-max`.
-- **Title:** título de trabalho, com `clamp(1.7rem, 3vw, 2.3rem)`. Cards gerais usam títulos menores, enquanto os componentes públicos possuem ajustes próprios.
-- **Body:** texto corrente com a altura de linha do token `body`; descrições de abertura usam `body-copy` e comprimento aproximado de 47 caracteres de largura (`47ch`). Textos institucionais usam linhas mais curtas que o container.
-- **Label:** campos seguem `field-label`; pequenos rótulos editoriais usam `eyebrow`, caixa alta e espaçamento entre letras.
-- **Valores:** números de emissão usam algarismos tabulares, tamanho fluido e acento verde. A formatação decimal pertence à lógica do componente, não ao design token.
-- **Ações:** botões nativos e links com aparência de botão compartilham a família do corpo. O controle Google mantém sua família exclusiva.
-
-### Ajustes responsivos observados
-
-O título de abertura passa por um ajuste de 3,6 rem até 1050 px, uma regra fluida até 760 px e 2,8 rem até 390 px. Identificadores do GitHub, legendas institucionais e informações auxiliares funcionais usam ao menos 0,875 rem. Textos decorativos da esfera, ocultos da árvore de acessibilidade, têm escala própria.
+- **Hero Wordmark (`h1`):** `clamp(1.35rem, 9.75cqw, 7.65rem)` dentro de `.hero-monolith` com `container-type: inline-size`, garantindo presença de largura total no desktop (`~121px` em `1440px`) e ajuste exato sem corte horizontal em telas de `320px` a `412px`.
+- **Hero Lead:** `clamp(1.18rem, 1.8vw, 1.48rem)`, peso `500`, `max-width: 38ch`.
+- **Hero Description:** `1rem`, `line-height: 1.65`, `max-width: 52ch`.
+- **Headline (`h2`):** `clamp(2rem, 3.5vw, 3.2rem)` em `Instrument Sans` `650`, preservando legibilidade em títulos multi-linha em português com diacríticos.
+- **Title (Workspace):** `clamp(1.7rem, 3vw, 2.3rem)`.
+- **Piso de legibilidade:** metadados de fonte (`.hero-source-meta`), nota de acesso, links de navegação, controle de movimento e legendas institucionais mantêm mínimo de `0.875rem` (`14px`).
+- **Valores:** números de emissão e unidades usam `font-variant-numeric: tabular-nums`.
 
 ## Layout
 
-O container compartilhado tem largura `min(1240px, 92vw)`, centralizado. A página pública usa seções com respiro; formulários e resultados usam agrupamento em cards e grids automáticos. As medidas do grupo `spacing` foram extraídas de usos recorrentes, sem impor uma escala matemática que o código ainda não possui.
+O container compartilhado `.wrap` usa `width: min(1240px, calc(100% - 2rem))`, centralizado, garantindo margem lateral mínima de `16px` em dispositivos móveis mesmo com `scrollbar-gutter: stable`.
 
-- **Página pública:** abertura em duas colunas de proporção 1,15:1; cards de funções em três colunas; equipe em cinco colunas. Seções têm o espaçamento vertical documentado em `section-desktop`.
-- **Acesso:** introdução e formulário em duas colunas de proporção 0,9:1; formulário com campos empilhados. No celular, o retorno ao início vem primeiro, seguido do formulário e da apresentação complementar.
-- **Área de trabalho:** coluna lateral de 220 px, conteúdo flexível e intervalo de `workspace-gap`. A navegação lateral permanece fixa durante a rolagem em desktop.
-- **Grids de dados:** cards de unidade usam mínimo de 260 px quando há espaço; campos das jornadas, mínimo de 180 px com proteção contra overflow.
-- **Rodapé:** texto de origem e painel institucional lado a lado; as duas logos permanecem agrupadas, com legendas e divisor sutil. A página inicial mantém a apresentação completa; acesso e operação usam uma versão compacta com origem da equipe e as mesmas marcas.
+- **Hero pública (`Hero.tsx`):** composição vertical em três camadas ancoradas por linhas estruturais sólidas (`1px solid var(--hero-hairline)`):
+  1. Monólito full-width `CarbonTrace` (`container-type: inline-size`).
+  2. Grade editorial assimétrica (`1.25fr auto`): declaração factual + descrição à esquerda; ação primária, link secundário (`/#como-funciona`) e nota de convite corporativo à direita.
+  3. Linha de base estática (`Fontes contempladas`) com as 4 fontes reais em 4 colunas no desktop e grade 2×2 abaixo de `760px`.
+- **Acesso:** introdução e formulário em duas colunas de proporção `0.9:1`.
+- **Área de trabalho:** coluna lateral fixa de `220px`, conteúdo flexível e intervalo `workspace-gap`.
+- **Rodapé:** texto de origem e painel institucional UnB / AI Lab UnB lado a lado.
 
 ### Breakpoints atuais
 
 | Largura máxima | Comportamento observado |
 | --- | --- |
-| 1050 px | Abrevia a escala de abertura, reduz intervalos e leva a equipe para três colunas |
-| 850 px | Navegação de trabalho vira duas opções horizontais; trilha de cálculo vira uma coluna |
-| 760 px | Menu público recolhível; abertura, apresentação, acesso e rodapé empilhados; equipe em duas colunas |
-| 560 px | Sessão e ações se empilham; etapas de coleta e lista de registros ficam mais compactas |
+| 1050 px | Grade editorial da hero empilha em 1 coluna com ações alinhadas à esquerda; rótulo `Fontes contempladas` passa acima da grade de 4 colunas; equipe vai para 3 colunas |
+| 850 px | Navegação de trabalho vira duas opções horizontais; trilha de cálculo vira 1 coluna |
+| 760 px | Menu público recolhível; hero com `min-height: auto` e grade de fontes em 2×2; seções sobre, funções, acesso e rodapé empilhadas; equipe em 2 colunas |
+| 560 px | Ações da hero empilham com botão primário em largura total (`100%`) para alcance confortável do polegar em smartphones modernos (`360px–560px`); etapas de coleta compactas |
 | 400 px | Proteção de largura do grid de autenticação |
-| 390 px | Ajustes finos de abertura, avatares e textos auxiliares |
+| 390 px | Ajustes finos de avatares da equipe e painel de acesso |
 
-A última pessoa da equipe fica centralizada quando o grid de duas colunas deixa uma posição sem par. Âncoras públicas reservam espaço para a barra fixa. Preservar o comportamento de teclado e a ordem de leitura ao reorganizar as colunas.
+O foco de rota em `App.tsx` usa `main.focus({ preventScroll: true })` para preservar a acessibilidade de teclado sem rolar o conteúdo por baixo da barra superior fixa.
 
 ## Elevation & Depth
 
-A profundidade vem principalmente de diferenças tonais, bordas e gradientes discretos. A sombra global dos cards existe na base, mas a área de trabalho e os cards de acesso a removem. A ilustração ambiental é a principal exceção expressiva, com iluminação verde, órbitas e uma esfera em camadas.
+Na hero, a profundidade é construída exclusivamente por composição tipográfica, linhas estruturais de `1px` e curvas de nível cartográficas sólidas em `<canvas>` — sem sombras projetadas, sem halos coloridos e sem gradientes decorativos.
 
 ### Shadow Vocabulary
 
-- **Card de base:** `0 18px 40px rgba(0, 0, 0, 0.45)`, com as exceções de contexto descritas acima.
-- **Etiqueta da esfera:** `0 10px 35px #0008` para destacar as pequenas placas sobre a ilustração.
-- **Menu mobile:** `0 15px 30px #000a` para separar a navegação do conteúdo.
-- **Esfera:** sombras internas e halo verde suaves, restritos à ilustração ambiental.
-- **Foco:** contorno verde de 3 px e deslocamento de 3 px. Não trocar o indicador de foco por uma sombra decorativa.
-
-**The Tonal Depth Rule.** Em interfaces operacionais, usar a hierarquia de superfícies e bordas existente. Reservar o brilho ambiental para os elementos que já exercem esse papel na identidade.
+- **Hero:** `box-shadow: none` e `background-image: none` em todos os elementos.
+- **Card de base (operacional):** `0 18px 40px rgba(0, 0, 0, 0.45)`, removida na área de trabalho e no acesso.
+- **Menu mobile:** `0 15px 30px #000a` para separar o menu suspenso do conteúdo.
+- **Foco:** contorno verde sólido de `3px` com deslocamento de `3px` (`:focus-visible`).
 
 ## Shapes
 
-Os tokens de `rounded` distinguem funções existentes: cápsulas para ações de trabalho e Google; cantos discretos para chamadas públicas; curvas suaves para campos, navegação e cards; círculo para fotos e símbolos auxiliares.
-
-As bordas são finas e normalmente contínuas. Estados vazios usam borda tracejada. A linha da marca e a composição da esfera são parte de seus assets ou componentes, não uma regra geométrica aplicável a todos os controles.
+Os tokens de `rounded` distinguem funções: `6px` arquitetônico para ações públicas da hero, topbar e controle de movimento; cápsulas (`999px`) para ações operacionais e botão Google; `10px–14px` para campos, navegação e cards operacionais; círculo para fotos da equipe. Na hero não há cards, caixas decorativas nem badges em cápsula.
 
 ## Components
 
-### Buttons
+### Hero Actions & Navigation
 
-**Ação destacada, forma dependente do contexto.** O primário usa verde e texto preto. O hover clareia o verde e desloca o botão um pixel para cima; o estado pressionado retorna à posição inicial. A página pública usa a variante de cantos discretos; as ações operacionais usam cápsulas.
+- **Ação primária pública (`.hero-primary-btn`):** fundo sólido `#00e599`, texto `#03100a`, cantos `6px`, altura mínima `48px`, sem setas genéricas (`↗`). Hover usa `--accent-hover` com elevação de `-2px`; `:active` usa `--accent-dark`.
+- **Ação secundária pública (`.hero-secondary-link`):** link textual direto para `/#como-funciona` (`"Ver como funciona"`), altura de toque `44px`, sublinhado nativo (`text-underline-offset: 0.38em`, cor `--hero-hairline-strong` com contraste ≥ 4:1, transição para `--accent` no hover). Sem setas genéricas (`↓`).
+- **Acesso na topbar (`.nav-access`):** contorno sólido `--hero-hairline-strong` (`6px`), texto `--hero-ink`, sem seta genérica; hover em `--hero-surface-elevated` com borda e texto `--accent`.
+- **Logo da topbar (`.brand-logo`):** assinatura horizontal em `/logo.png` (`2,7 KB`, `300×38`, monograma CT em `#00E599` + `CARBONTRACE` em caixa alta alinhado à `Orbitron`, altura `30px` em desktop e `22px` até `560px`), dentro do link com `min-height: 44px` e `aria-label="CarbonTrace — início"` (`alt=""` na imagem); favicon vetorial em `/favicon.svg` com monograma CT sobre `#040705`.
 
-O secundário mantém fundo transparente, texto auxiliar e borda sutil; o hover reforça texto e borda. O foco segue o contorno compartilhado. Controles desabilitados reduzem a opacidade para 0,6 e usam cursor de espera.
+### Carbon Topography (`CarbonTopography.tsx`)
 
-Ações e campos têm altura mínima de 44 px. O menu móvel e os controles de senha também reservam essa área de toque. Títulos carregam a hierarquia sem sobrerrótulos redundantes; a numeração permanece nas etapas em que comunica uma sequência.
+- **Renderização:** algoritmo Marching Squares determinístico em HTML5 Canvas 2D com 17 níveis de isolinhas, três cumes/selas assimétricos concentrados à direita/superior e zero alocações por célula no loop de desenho.
+- **Interatividade:** reação suave ao ponteiro com amortecimento exponencial e retículo mínimo durante o movimento ativo; modulação de fase na rolagem acompanhada de parallax CSS progressivo (`@supports (animation-timeline: scroll())`) com sangria inferior de `32px`.
+- **Disciplina de performance e acessibilidade:** DPR limitado a `2`, passo de grade adaptativo por largura, pausa automática via `IntersectionObserver` e `visibilitychange`, congelamento exato via `pausedRef` sem reiniciar o estado da animação, bloqueio estrito de `onScroll` quando pausado ou com `prefers-reduced-motion: reduce`, redesenho imediato em `resize` no modo estático e ocultação completa em `@media (forced-colors: active)`.
 
-### Google access
+### Buttons, Google Access, Cards, Inputs, Chips, Team & Calculation Trail
 
-**Marca reconhecível integrada ao fundo escuro.** Usar a variante `button-google`, o “G” colorido sobre um pequeno círculo branco e fonte local Google Sans Button. A mesma aparência serve para entrar e vincular a conta. Evitar transformar esse controle em um botão verde genérico.
-
-### Cards / Containers
-
-**Superfícies escuras de contorno suave.** O card geral usa `card`, `line`, `rounded.card` e `spacing.card`. Na área de trabalho, um gradiente discreto substitui a sombra pesada; em mobile, há redução de padding. O painel de chamada pública usa uma curva maior e contém um card de acesso com função clara.
-
-Cards de unidade possuem nome, cidade/UF e ações; o hover eleva levemente o card e reforça a borda. Cadastros novos recebem destaque temporário. Esses estados comunicam contexto sem introduzir uma nova cor de marca.
-
-### Inputs / Fields
-
-**Campos escuros com rótulo persistente.** Usar o preenchimento `bg-soft`, texto `text`, borda `control-border`, forma `rounded.field` e padding do componente `input`. O hover reforça a borda; o foco usa o contorno compartilhado.
-
-Campos de senha têm um olho dentro do campo, ação identificada por nome acessível e estado pressionado. Senha e confirmação têm visibilidade independente. Preservar o valor digitado e o autocomplete ao alternar a visibilidade.
-
-Erros de preenchimento aparecem perto do campo, com `aria-invalid`, descrição associada e foco no primeiro erro. Avisos gerais de formulário ficam junto da ação. Falha de consulta, carregamento e lista vazia têm apresentações distintas; repetir a consulta não reenvia uma gravação.
-
-### Chips / Status
-
-**Estado com texto e cor.** Badges de carregamento, sucesso e erro usam suas famílias `status-*`, cápsula e rótulo curto. Contagens indicam itens carregados, sem aparentar um total completo quando existe paginação. Manter também ícone ou texto; não depender apenas da cor.
-
-### Navigation
-
-**Apresentação e trabalho compartilham a identidade, com organização própria.** A barra superior é fixa e translúcida, com a logo à esquerda e links públicos à direita. O menu mobile usa botão com nome, `aria-expanded`, fechamento com Escape e retorno do foco.
-
-Na área de trabalho, a navegação usa cards horizontais ou verticais conforme o breakpoint; a seleção recebe o verde e a superfície contextual. A mudança de rota tem entrada suave. Preservar o atalho para o conteúdo e o tratamento de foco.
-
-### Team and institutional identity
-
-**Pessoas e origem reconhecíveis.** Fotos circulares, nome, função e identificador formam o card da equipe. O card inteiro leva ao GitHub, com aviso de nova aba e alternativa por iniciais quando a foto falha. Preservar nomes e perfis da configuração existente.
-
-No rodapé, apresentar UnB e AI Lab UnB em superfície escura. Os arquivos originais são locais. A camada visual que torna “.lab” branco é decorativa e não é anunciada novamente por leitores de tela. Não apresentar a origem da equipe como certificação, resultado ambiental ou parceria comercial.
-
-### Calculation trail and feedback
-
-**Número com origem verificável.** O resultado salvo destaca a emissão e apresenta quantidade, conversão e fator em uma trilha de três blocos, empilhada em mobile. A rastreabilidade fica em uma área expansível. Preservar os avisos de estimativa preliminar e os dados versionados.
-
-Confirmações usam texto e superfície verde-escura. Erros usam texto e superfície vermelha. Carregamento pode usar spinner ou skeleton, mantendo a geometria aproximada do conteúdo. Uma gravação confirmada permanece visível se a consulta ou os metadados falharem. A referência possui nova tentativa própria.
-
-Competência recebe uma explicação do mês de referência. Mês e fonte usam nomes familiares; versão e valores originais continuam disponíveis na rastreabilidade. CO₂e e escopo recebem explicações breves junto ao resultado.
+Os demais componentes do sistema (botões operacionais, acesso Google com `Google Sans Button`, formulários, campos de senha com alternância acessível, chips de status, cards da equipe com links GitHub, rodapé institucional UnB / AI Lab UnB e trilha de cálculo de emissões com fatores versionados) preservam suas especificações consolidadas no frontmatter e nas revisões de 04/11/2026.
 
 ### Motion
 
-Transições comuns ficam entre 150 e 220 ms, com `ease`. A entrada de rotas usa 220 ms e deslocamento vertical de 8 px. A abertura pública e a revelação das seções usam 650 ms; as seções observadas entram apenas quando se aproximam da área visível.
+Transições de interface ficam entre `150` e `220 ms`. A abertura da hero usa entradas exponenciais sutis (`cubic-bezier(0.16, 1, 0.3, 1)`, `680–760 ms`) para o monólito, linha estrutural e bloco editorial. Sob `prefers-reduced-motion: reduce`, todas as animações CSS, o parallax de scroll e a atualização do canvas são desativados automaticamente, mantendo um quadro topográfico estático nítido.
 
-A esfera flutua e respira em ciclos de 8 s; uma órbita gira em 40 s. O visitante pode pausar os efeitos. O sistema desativa animações e transições com movimento reduzido, mantém as seções visíveis e conserva os indicadores textuais de estado. O skeleton usa ciclo de 1,6 s; o destaque de cadastro novo, 1,2 s.
-
-**The Motion Choice Rule.** Conservar a pausa dos efeitos e o suporte a movimento reduzido ao reutilizar ou ampliar as animações.
+**The Motion Choice Rule.** Conservar o suporte rigoroso a `prefers-reduced-motion` e a pausa automática fora da viewport/aba oculta em qualquer evolução visual.
 
 ## Do's and Don'ts
 
 ### Do
 
-- **Do** preservar preto, verde, esfera ambiental, fotos da equipe e origem na UnB/AI Lab.
-- **Do** usar os tokens como referência visual e conferir o contexto real antes de reutilizar uma variante.
-- **Do** distinguir apresentação pública, acesso e telas de trabalho pela densidade, mantendo a identidade compartilhada.
-- **Do** preservar o olho da senha, a identidade Google, o foco visível, o menu por teclado e as alternativas de movimento.
-- **Do** manter nomes, perfis, logos, avisos metodológicos e origem dos resultados fiéis aos dados existentes.
-- **Do** validar legibilidade, contraste e área de toque ao criar componentes novos.
+- **Do** preservar a base preta/preto mineral (`#040705`), o verde sólido `#00e599`, o wordmark `CARBONTRACE` em `Orbitron 650`, `Instrument Sans` para interface, fotos da equipe e origem na UnB/AI Lab.
+- **Do** manter a hero ancorada em fatos reais do produto (varejo/franquias, CO₂e, fatores versionados, 4 fontes com unidades e escopos reais, acesso por convite).
+- **Do** usar `container-type: inline-size` + `cqw` para tipografia full-width responsiva sem clipping em mobile.
+- **Do** manter contraste ≥ 4.5:1 para texto e ≥ 3:1 para bordas/sublinhados interativos (`WCAG 1.4.11`), alvos de toque ≥ 44px e foco visível sem corte por `overflow: hidden`.
+- **Do** manter a pausa de movimento rigorosa (inclusive no scroll) e ocultar camadas `<canvas>` decorativas em `forced-colors: active`.
 
 ### Don't
 
-- **Don't** trocar a paleta ou a fonte geral durante uma correção pontual.
-- **Don't** recolocar um painel branco atrás das logos institucionais nem tornar o símbolo “A” monocromático.
-- **Don't** recolorir o “G” do Google para o verde da interface.
-- **Don't** remover animações, rótulos numerados ou agrupamentos apenas por um alerta genérico do detector.
-- **Don't** transformar limitações da captura atual em padrões a repetir.
-- **Don't** alterar fluxos de acesso, regras de cálculo ou fatos do projeto como parte da documentação visual.
+- **Don't** usar frases genéricas de marketing ou AI slop (`"Conheça o impacto. Transforme o futuro."`, `"Consciência em cada dado"`, `"Conhecer. Para transformar."`).
+- **Don't** adicionar gradientes decorativos, halos neon, setas Unicode genéricas (`↗`, `↓`, `→`), eyebrows acima do `<h1>` ou cards/pills flutuantes na hero.
+- **Don't** misturar metadados estáticos de domínio com botões interativos na mesma grade sem separação visual clara.
+- **Don't** aplicar `Orbitron` em parágrafos ou títulos `h2` longos em português com acentuação; reservar `Orbitron` ao wordmark principal.
+- **Don't** recolocar painel branco atrás das logos institucionais, tornar monocromático o símbolo `A` do AI Lab UnB ou recolorir o `G` do Google.
 
-### Pendências conhecidas
+### Histórico de revisões e pendências conhecidas
 
-A auditoria de 03/11/2026 e a crítica de 04/11/2026 orientaram os refinamentos registrados acima. Permanecem oportunidades de otimizar imagens locais e consolidar valores decorativos específicos da esfera. As verificações cobrem Chromium com viewports emulados; não substituem testes em dispositivo físico, NVDA ou Safari.
+- **03–04/11/2026:** captura inicial, auditoria e refinamento geral de acessibilidade, formulários e contraste.
+- **27/11/2026:** revamp completo da hero section via `/impeccable overdrive → colorize → critique → polish` (snapshot arquivado e fechado em `.impeccable/critique/2026-11-27T22-50-00Z__frontend-src-components-Hero-tsx.md`), verificado no Chromium em `1440×900`, `1280×720`, `1024×768`, `412×915`, `390×844`, `360×780` e `prefers-reduced-motion`.
+- **Pendências remanescentes fora da hero:** testes em dispositivo físico, NVDA e Safari.
 
 ### Uso do complemento Impeccable
 
-`.impeccable/design.json` complementa este arquivo com sombras, movimento, breakpoints, metadados e amostras de componentes em HTML/CSS. As rampas tonais do complemento são visualizações derivadas; não introduzem cores autorizadas para a interface. As amostras não substituem os componentes React, não executam requisições e não alteram o site.
+`.impeccable/design.json` complementa este arquivo com amostras e metadados históricos; para a hero section e tokens de tipografia/cor introduzidos em 27/11/2026, este `DESIGN.md` é a fonte canônica vigente.

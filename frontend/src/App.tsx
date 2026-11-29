@@ -74,7 +74,7 @@ function AppContent() {
         ? <section className="wrap card"><p role="alert">⚠ {session.error}</p><button className="btn" onClick={() => { void check(user,true); }}>Tentar novamente</button></section>
         : <Outlet/>;
   useEffect(() => {
-    const titles: Record<string, string> = { '/': 'Conheça o impacto. Transforme o futuro.', '/entrar': 'Entrar', '/acesso': 'Concluir acesso', '/unidades': 'Unidades', '/consumos': 'Consumos' };
+    const titles: Record<string, string> = { '/': 'Inventário de emissões GEE', '/entrar': 'Entrar', '/acesso': 'Concluir acesso', '/unidades': 'Unidades', '/consumos': 'Consumos' };
     document.title = `${titles[location.pathname] || 'Página não encontrada'} | CarbonTrace`;
     if (location.hash) {
       const section = document.getElementById(location.hash.slice(1));
@@ -82,7 +82,7 @@ function AppContent() {
       section?.scrollIntoView?.({ block: 'start' });
       return;
     }
-    document.getElementById('main-content')?.focus();
+    document.getElementById('main-content')?.focus({ preventScroll: true });
   }, [location.pathname, location.hash]);
   return <div className="app-container"><a className="skip-link" href="#main-content">Ir para o conteúdo</a><Topbar authorized={phase === 'authorized'} /><main id="main-content" tabIndex={-1}>
     {message && <p className="wrap" role="status">⚠ {message}</p>}

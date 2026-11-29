@@ -210,7 +210,7 @@ describe('App - Máquina de Estados da Sessão e Acesso', () => {
     window.history.replaceState(null, '', '/');
     vi.mocked(onAuthStateChanged).mockImplementation(() => () => {});
     render(<App/>);
-    expect(screen.getByRole('heading', { name: /Conheça o impacto/ })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'CarbonTrace' })).toBeVisible();
     expect(screen.queryByTestId('login-view')).not.toBeInTheDocument();
     expect(screen.queryByTestId('jornadas-view')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/');
@@ -242,7 +242,7 @@ describe('App - Máquina de Estados da Sessão e Acesso', () => {
     });
     render(<App/>);
     await waitFor(() => expect(request).toHaveBeenCalled());
-    expect(screen.getByRole('heading', { name: /Conheça o impacto/ })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: 'CarbonTrace' })).toBeVisible();
     expect(screen.queryByTestId('jornadas-view')).not.toBeInTheDocument();
   });
 });
