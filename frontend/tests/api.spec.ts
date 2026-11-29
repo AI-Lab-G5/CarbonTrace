@@ -37,7 +37,7 @@ test('tempo limite libera a interface sem repetir gravação e orienta conferir 
  }));
  vi.stubGlobal('fetch', fetcher);
  const pending = expect(request('/v1/consumos', 't', { method: 'PUT' })).rejects.toThrow('Consulte os registros antes de tentar salvar novamente');
- await vi.advanceTimersByTimeAsync(15000);
+ await vi.advanceTimersByTimeAsync(90_000);
  await pending;
  expect(fetcher).toHaveBeenCalledTimes(1);
 });
@@ -48,4 +48,34 @@ test('identifica campos da validação e trata resposta de erro malformada', asy
  await expect(request('/v1/consumos', 't')).rejects.toMatchObject({ status: 422, fields: { quantidade: 'Inválida' } });
  fetcher.mockResolvedValueOnce(new Response('{}', { status: 429 }));
  await expect(request('/v1/consumos', 't')).rejects.toThrow('Muitas solicitações');
+});
+
+test('aguarda uma resposta de 40 segundos sem cancelar nem repetir a consulta', async () => {
+  vi.useFakeTimers();
+
+  const fetcher = vi.fn((_url: string, options: RequestInit) =>
+    new Promise<Response>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        resolve(new Response(JSON.stringify({ itens: [] })));
+      }, 40_000);
+
+      options.signal?.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(new DOMException('cancelado', 'AbortError'));
+      }, { once: true });
+    })
+  );
+
+  vi.stubGlobal('fetch', fetcher);
+  const pending = request('/v1/unidades', 'token');
+
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(false);
+
+  await Promise.all([
+    expect(pending).resolves.toEqual({ itens: [] }),
+    vi.advanceTimersByTimeAsync(30_000),
+  ]);
+
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });
