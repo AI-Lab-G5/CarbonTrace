@@ -76,15 +76,11 @@ A **posição no ranking vai gravada** em cada linha. A ordem não pode depender
 de quem leu nem de como paginou: duas telas abertas lado a lado têm de mostrar
 a mesma coisa.
 
-**5. Região = UF.**
+**5. Região = UF (decisão formalizada na #34).**
 
-Enquanto a definição de região não vem do Tech Lead (#34), a UF é o único
-recorte que já existe no cadastro e não exige migrar unidade nenhuma. Trocar
-depois mexe só em quem monta o `Lancamento` em `services/snapshots.py` — o
-domínio recebe a região pronta e não sabe de onde veio.
+Conforme alinhamento do Tech Lead ([contrato integrado de J4](../../api/contrato-j4.md), issue #34), a região no snapshot é derivada da **UF** da unidade (2 letras maiúsculas), preservada imutavelmente no momento da geração em `por_regiao` e nas linhas de `unidades/{unidade_id}`. Trocar a fonte da região no futuro mexe só em quem monta o `Lancamento` em `services/snapshots.py` — o domínio recebe a região pronta e não sabe de onde veio.
 
-Unidade sem UF cadastrada não some do total: cai em `--`, visível na tela como
-cadastro a corrigir. Sumir seria pior que aparecer errado.
+Unidade sem UF cadastrada (vazia ou ausente) **não some do total**: cai explicitamente no código `"--"`, visível na tela como cadastro a corrigir. Sumir seria pior que aparecer errado.
 
 ## Consequências
 

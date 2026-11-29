@@ -1,3 +1,5 @@
+import { API_BASE_URL } from './apiConfig';
+
 export class ApiError extends Error {
   status: number;
   fields: Record<string, string>;
@@ -14,7 +16,7 @@ export async function request<T>(path: string, token: string, options: RequestIn
   try {
     let response: Response;
     try {
-      response = await fetch(`${import.meta.env.VITE_API_BASE_URL || '/api'}${path}`, {
+      response = await fetch(`${API_BASE_URL}${path}`, {
         ...options, signal: controller.signal, headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...options.headers },
       });
     } catch (error) {

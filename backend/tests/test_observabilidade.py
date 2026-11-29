@@ -4,10 +4,10 @@ import json
 from uuid import UUID
 
 import pytest
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from app.auth import Identidade, funcionario_atual, identidade_atual
+from app.auth import Identidade, claims_do_token, funcionario_atual, identidade_atual
 from app.observabilidade import logger, registrar_requisicao
 
 
@@ -104,3 +104,37 @@ def test_falha_registra_500_sem_detalhes_internos(cliente_logs):
     assert registro["gravidade"] == "ERROR"
     assert registro["tenantId"] is None
     assert "detalhe-interno-confidencial" not in json.dumps(registro)
+
+
+def test_erro_antes_da_autenticacao_registra_tenant_nulo_sem_token(caplog):
+    app = FastAPI()
+    app.middleware("http")(registrar_requisicao)
+
+    def token_invalido():
+        raise HTTPException(status_code=401, detail="Token invalido.")
+
+    app.dependency_overrides[claims_do_token] = token_invalido
+
+    @app.get("/protegido")
+    def protegido(pessoa: Identidade = Depends(funcionario_atual)):
+        return {"tenant": pessoa.tenant_id}
+
+    logger.addHandler(caplog.handler)
+    caplog.set_level("INFO", logger=logger.name)
+    try:
+        with TestClient(app) as cliente:
+            resposta = cliente.get(
+                "/protegido",
+                headers={"Authorization": "Bearer token-invalido-secreto"},
+            )
+    finally:
+        logger.removeHandler(caplog.handler)
+
+    registro = ultimo_registro(caplog)
+    assert resposta.status_code == 401
+    assert registro["status"] == 401
+    assert registro["gravidade"] == "WARNING"
+    assert registro["rota"] == "/protegido"
+    assert registro["tenantId"] is None
+    assert registro["requestId"] == resposta.headers["X-Request-ID"]
+    assert "token-invalido-secreto" not in json.dumps(registro)
