@@ -99,7 +99,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
     post:
       tags:
       - unidades
@@ -138,7 +138,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
   /v1/unidades/{unidade_id}:
     get:
       tags:
@@ -170,7 +170,47 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
+    patch:
+      tags:
+      - unidades
+      summary: Altera campos da unidade ou a desativa
+      description: 'Alteracao parcial: o que nao vier no corpo fica como esta. Desativar
+        (`ativa: false`) bloqueia lancamento novo mas preserva todo o historico, inclusive
+        nos totais ja publicados. O codigo nao e alteravel aqui.'
+      operationId: alterar_v1_unidades__unidade_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: unidade_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Unidade Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnidadeAlteracao'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Unidade'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant
   /v1/fontes:
     get:
       tags:
@@ -213,7 +253,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
   /v1/fontes/versoes:
     get:
       tags:
@@ -233,7 +273,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
       security:
       - HTTPBearer: []
   /v1/fontes/versoes/{versao}:
@@ -267,7 +307,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
   /v1/consumos:
     get:
       tags:
@@ -328,18 +368,16 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
-    put:
+          description: Usuário sem acesso ao tenant
+    post:
       tags:
       - consumos
-      summary: Registrar
-      description: 'Grava ou atualiza um lancamento, ja calculado.
-
-
-        PUT e nao POST porque a operacao e idempotente: o mesmo pedido
-
-        repetido leva ao mesmo estado, sem lancamento duplicado.'
-      operationId: registrar_v1_consumos_put
+      summary: Cria um lancamento (revisao 1)
+      description: 'Cria a revisao 1, com status `ativo`. Se ja existe lancamento
+        para a mesma unidade, competencia e fonte -- ativo ou cancelado --, devolve
+        409: para mudar um lancamento existente, use /corrigir. Um cancelado mantem
+        a chave reservada.'
+      operationId: criar_v1_consumos_post
       security:
       - HTTPBearer: []
       parameters:
@@ -358,12 +396,14 @@ paths:
             schema:
               $ref: '#/components/schemas/ConsumoEntrada'
       responses:
-        '200':
+        '201':
           description: Successful Response
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Consumo'
+        '409':
+          description: Ja existe lancamento para unidade/competencia/fonte
         '422':
           description: Validation Error
           content:
@@ -373,7 +413,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
   /v1/consumos/{consumo_id}:
     get:
       tags:
@@ -405,24 +445,172 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
+  /v1/consumos/{consumo_id}/revisoes:
+    get:
+      tags:
+      - consumos
+      summary: Historico de revisoes do lancamento
+      description: Da revisao 1 em diante, em ordem. Cada revisao traz o lancamento
+        inteiro como estava naquele momento, inclusive fator e versao, com motivo,
+        autor e data.
+      operationId: listar_revisoes_v1_consumos__consumo_id__revisoes_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: consumo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Consumo Id
+      - name: limite
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limite
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Cursor
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pagina_Revisao_'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant
+  /v1/consumos/{consumo_id}/corrigir:
+    post:
+      tags:
+      - consumos
+      summary: 'Correcao retroativa: grava a revisao seguinte'
+      description: 'Exige `motivo` e `revisao_base`. Na mesma transacao: se a revisao
+        atual nao for a `revisao_base`, devolve 409; senao grava a revisao N+1, imutavel,
+        e atualiza o lancamento. Usa a mesma versao de fator da revisao atual -- a
+        correcao muda a quantidade, nao a metodologia.'
+      operationId: corrigir_v1_consumos__consumo_id__corrigir_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: consumo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Consumo Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrecaoEntrada'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consumo'
+        '409':
+          description: Revisao desatualizada ou lancamento cancelado
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant
+  /v1/consumos/{consumo_id}/cancelar:
+    post:
+      tags:
+      - consumos
+      summary: Cancelamento logico
+      description: 'Exige `motivo` e `revisao_base`. Grava a revisao N+1 com status
+        `cancelado`; nada e apagado. Cancelado nao volta a ser ativo nem aceita correcao,
+        e a combinacao unidade/competencia/fonte fica reservada: um POST novo para
+        ela da 409.'
+      operationId: cancelar_v1_consumos__consumo_id__cancelar_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: consumo_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Consumo Id
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelamentoEntrada'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Consumo'
+        '409':
+          description: Revisao desatualizada ou ja cancelado
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant
   /v1/consumos/{consumo_id}/recalculo:
     post:
       tags:
       - consumos
-      summary: Conferir Recalculo
-      description: 'Refaz a conta com o fator original e confere contra o gravado.
-
-
-        Prova do CA-03, disponivel para auditoria: mesmo que uma versao nova
-
-        de fatores tenha sido publicada, este endpoint usa a versao que o
-
-        lancamento registrou. O valor tem de bater com o guardado -- se
-
-        divergir, ha defeito no motor de calculo, e 500 e a resposta certa
-
-        porque o erro e nosso, nao de quem chamou.'
+      summary: Refaz a conta e confere contra o gravado
+      description: 'Sem `revisao`: confere o lancamento atual e devolve o Consumo.
+        Com `revisao=N`: confere aquela revisao historica -- inclusive anterior a
+        uma correcao ou a um cancelamento -- e devolve a Revisao. Usa sempre a versao
+        de fator registrada; divergencia e defeito do motor e responde 500.'
       operationId: conferir_recalculo_v1_consumos__consumo_id__recalculo_post
       security:
       - HTTPBearer: []
@@ -433,13 +621,26 @@ paths:
         schema:
           type: string
           title: Consumo Id
+      - name: revisao
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            minimum: 1
+          - type: 'null'
+          title: Revisao
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Consumo'
+                anyOf:
+                - $ref: '#/components/schemas/Consumo'
+                - $ref: '#/components/schemas/Revisao'
+                title: Response Conferir Recalculo V1 Consumos  Consumo Id  Recalculo
+                  Post
         '422':
           description: Validation Error
           content:
@@ -449,7 +650,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
   /v1/consolidado:
     get:
       tags:
@@ -487,7 +688,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
   /v1/onboarding/resgate:
     post:
       tags:
@@ -515,7 +716,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
       security:
       - HTTPBearer: []
   /v1/onboarding/acesso:
@@ -533,7 +734,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
       security:
       - HTTPBearer: []
   /v1/snapshots:
@@ -570,7 +771,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
     get:
       tags:
       - agregados
@@ -620,7 +821,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
   /v1/snapshots/{snapshot_id}:
     get:
       tags:
@@ -652,7 +853,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
   /v1/snapshots/{snapshot_id}/unidades:
     get:
       tags:
@@ -713,7 +914,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
   /v1/snapshots/{snapshot_id}/comparacao:
     get:
       tags:
@@ -749,7 +950,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
   /v1/agregados:
     get:
       tags:
@@ -786,7 +987,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
   /v1/empresas:
     post:
       tags:
@@ -817,7 +1018,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
       security:
       - HTTPBearer: []
   /v1/empresas/{codigo}:
@@ -854,9 +1055,29 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant solicitado
+          description: Usuário sem acesso ao tenant
 components:
   schemas:
+    CancelamentoEntrada:
+      properties:
+        motivo:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Motivo
+          description: Fica registrado na revisao. Obrigatorio.
+        revisao_base:
+          type: integer
+          minimum: 1.0
+          title: Revisao Base
+          description: A revisao sobre a qual esta alteracao foi feita -- o `revisao_atual`
+            que a tela tinha. Se outra pessoa alterou antes, a resposta e 409.
+      type: object
+      required:
+      - motivo
+      - revisao_base
+      title: CancelamentoEntrada
+      description: 'Cancelamento logico: so motivo e revisao_base.'
     ComparacaoSaida:
       properties:
         competencia:
@@ -986,6 +1207,18 @@ components:
           - '1'
           - '2'
           title: Escopo
+        status:
+          type: string
+          enum:
+          - ativo
+          - cancelado
+          title: Status
+          default: ativo
+        revisao_atual:
+          type: integer
+          title: Revisao Atual
+          description: Numero da revisao vigente. Mande-o como revisao_base ao alterar.
+          default: 1
       type: object
       required:
       - id
@@ -1043,6 +1276,39 @@ components:
       - unidade_medida
       title: ConsumoEntrada
       description: Lancamento mensal de uma fonte numa unidade.
+    CorrecaoEntrada:
+      properties:
+        motivo:
+          type: string
+          maxLength: 500
+          minLength: 1
+          title: Motivo
+          description: Fica registrado na revisao. Obrigatorio.
+        revisao_base:
+          type: integer
+          minimum: 1.0
+          title: Revisao Base
+          description: A revisao sobre a qual esta alteracao foi feita -- o `revisao_atual`
+            que a tela tinha. Se outra pessoa alterou antes, a resposta e 409.
+        quantidade:
+          anyOf:
+          - type: number
+          - type: string
+          title: Quantidade
+          description: 'Texto, ex.: "1500.5"'
+        unidade_medida:
+          type: string
+          maxLength: 10
+          minLength: 1
+          title: Unidade Medida
+      type: object
+      required:
+      - motivo
+      - revisao_base
+      - quantidade
+      - unidade_medida
+      title: CorrecaoEntrada
+      description: 'Correcao retroativa: nova quantidade e unidade de medida.'
     Empresa:
       properties:
         criado_por_uid:
@@ -1303,6 +1569,31 @@ components:
       - total_na_pagina
       - limite
       title: Pagina[LinhaUnidade]
+    Pagina_Revisao_:
+      properties:
+        itens:
+          items:
+            $ref: '#/components/schemas/Revisao'
+          type: array
+          title: Itens
+        total_na_pagina:
+          type: integer
+          title: Total Na Pagina
+        limite:
+          type: integer
+          title: Limite
+        proximo_cursor:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Proximo Cursor
+          description: Passe em 'cursor' para a proxima pagina. Nulo no fim.
+      type: object
+      required:
+      - itens
+      - total_na_pagina
+      - limite
+      title: Pagina[Revisao]
     Pagina_SnapshotResumo_:
       properties:
         itens:
@@ -1365,6 +1656,87 @@ components:
       required:
       - convite
       title: Resgate
+    Revisao:
+      properties:
+        revisao:
+          type: integer
+          title: Revisao
+        tipo:
+          type: string
+          enum:
+          - criacao
+          - correcao
+          - cancelamento
+          title: Tipo
+        status:
+          type: string
+          enum:
+          - ativo
+          - cancelado
+          title: Status
+        motivo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Motivo
+        quantidade_informada:
+          type: string
+          title: Quantidade Informada
+        unidade_informada:
+          type: string
+          title: Unidade Informada
+        quantidade_convertida:
+          type: string
+          title: Quantidade Convertida
+        unidade_base:
+          type: string
+          title: Unidade Base
+        fator_versao:
+          type: string
+          title: Fator Versao
+        fator_valor:
+          type: string
+          title: Fator Valor
+        emissao_kg_co2e:
+          type: string
+          title: Emissao Kg Co2E
+        escopo:
+          type: string
+          enum:
+          - '1'
+          - '2'
+          title: Escopo
+        registrado_por_uid:
+          type: string
+          title: Registrado Por Uid
+        registrado_em:
+          type: string
+          title: Registrado Em
+          description: ISO 8601 UTC
+      type: object
+      required:
+      - revisao
+      - tipo
+      - status
+      - quantidade_informada
+      - unidade_informada
+      - quantidade_convertida
+      - unidade_base
+      - fator_versao
+      - fator_valor
+      - emissao_kg_co2e
+      - escopo
+      - registrado_por_uid
+      - registrado_em
+      title: Revisao
+      description: 'Uma versao imutavel de um lancamento.
+
+
+        Guarda o lancamento inteiro como estava naquela revisao -- numeros,
+
+        fator, versao do fator --, e nao so o que mudou. E o que permite
+
+        recalcular uma revisao antiga sem reconstruir nada.'
     Snapshot:
       properties:
         id:
