@@ -353,6 +353,34 @@ def exportar_csv(
 
 
 @router.get(
+    "/snapshots/{snapshot_id}/exportar.pdf",
+    summary="Exporta o snapshot em PDF",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+    description=(
+        "Relatorio com totais, unidades e pendencias, comparacao com a "
+        "mediana, lancamentos, metodologia, aviso de fator preliminar e "
+        "aviso de que nao e certificacao. Mesmos numeros do CSV e do "
+        "dashboard, lidos do snapshot gravado."
+    ),
+)
+def exportar_pdf(
+    snapshot_id: str,
+    identidade: Identidade = Depends(funcionario_atual),
+) -> Response:
+    from app.services.autoria import agora
+    from app.services.exportacao import nome_do_arquivo
+    from app.services.relatorio_pdf import gerar_pdf
+
+    relatorio = _relatorio(identidade.tenant_id, snapshot_id)
+    return Response(
+        content=gerar_pdf(relatorio, exportado_em=agora()),
+        media_type="application/pdf",
+        headers=_anexo(nome_do_arquivo(relatorio, "pdf")),
+    )
+
+
+@router.get(
     "/agregados",
     response_model=Snapshot,
     summary="O snapshot vigente de uma competencia",
