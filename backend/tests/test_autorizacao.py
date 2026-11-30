@@ -29,7 +29,7 @@ ROTAS_PROTEGIDAS = [
     ("GET", "/v1/consumos", None),
     ("GET", "/v1/consumos/abc123", None),
     (
-        "PUT",
+        "POST",
         "/v1/consumos",
         {
             "unidade_id": "abc123",

@@ -122,7 +122,7 @@ def test_cursor_de_outra_empresa_nao_serve(como_outra_empresa, doze_unidades):
 
 def test_consumos_tambem_sao_paginados(como_funcionario, doze_unidades):
     for i, unidade in enumerate(doze_unidades[:6]):
-        como_funcionario.put(
+        como_funcionario.post(
             "/v1/consumos",
             json={
                 "unidade_id": unidade,
@@ -157,7 +157,7 @@ def test_filtro_e_paginacao_convivem(como_funcionario, doze_unidades):
     """
     for unidade in doze_unidades[:3]:
         for competencia in ("2026-03", "2026-04"):
-            como_funcionario.put(
+            como_funcionario.post(
                 "/v1/consumos",
                 json={
                     "unidade_id": unidade,

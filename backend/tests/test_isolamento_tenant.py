@@ -34,7 +34,7 @@ def unidade_da_empresa_a(como_funcionario) -> str:
 
 @pytest.fixture
 def consumo_da_empresa_a(como_funcionario, unidade_da_empresa_a) -> str:
-    resposta = como_funcionario.put(
+    resposta = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade_da_empresa_a,
@@ -44,7 +44,7 @@ def consumo_da_empresa_a(como_funcionario, unidade_da_empresa_a) -> str:
             "unidade_medida": "kWh",
         },
     )
-    assert resposta.status_code == 200
+    assert resposta.status_code == 201
     return resposta.json()["id"]
 
 
@@ -108,7 +108,7 @@ def test_nao_lanca_consumo_em_unidade_alheia(
     e devolve 404 -- o isolamento vem da estrutura, nao de uma checagem
     que alguem poderia esquecer de escrever.
     """
-    resposta = como_outra_empresa.put(
+    resposta = como_outra_empresa.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade_da_empresa_a,

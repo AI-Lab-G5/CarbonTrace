@@ -29,7 +29,7 @@ def _criar_unidade(cliente, nome, uf="DF"):
 
 def _lancar(cliente, unidade_id, competencia, quantidade, fonte="eletricidade"):
     unidade_medida = {"eletricidade": "kWh", "diesel": "L", "glp": "kg"}[fonte]
-    resposta = cliente.put(
+    resposta = cliente.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade_id,
@@ -37,6 +37,30 @@ def _lancar(cliente, unidade_id, competencia, quantidade, fonte="eletricidade"):
             "fonte_id": fonte,
             "quantidade": quantidade,
             "unidade_medida": unidade_medida,
+        },
+    )
+    assert resposta.status_code == 201, resposta.text
+    return resposta.json()
+
+
+def _corrigir(cliente, unidade_id, competencia, quantidade, fonte="eletricidade"):
+    """Muda um lancamento existente pela correcao, com a revisao atual como base.
+
+    Antes do CP4 estes testes mudavam o dado lancando de novo, porque o
+    PUT sobrescrevia. Agora um lancamento repetido da 409, e a unica
+    forma de mudar o valor e corrigir -- o que tambem e o que estes
+    testes querem exercitar: o dado de origem mudou, o snapshot nao.
+    """
+    unidade_medida = {"eletricidade": "kWh", "diesel": "L", "glp": "kg"}[fonte]
+    consumo_id = f"{unidade_id}_{competencia}_{fonte}"
+    atual = cliente.get(f"/v1/consumos/{consumo_id}").json()
+    resposta = cliente.post(
+        f"/v1/consumos/{consumo_id}/corrigir",
+        json={
+            "quantidade": quantidade,
+            "unidade_medida": unidade_medida,
+            "motivo": "valor revisado",
+            "revisao_base": atual["revisao_atual"],
         },
     )
     assert resposta.status_code == 200, resposta.text
@@ -190,7 +214,7 @@ def test_reenviar_sem_mudanca_nao_cria_versao_nova(como_funcionario, rede):
 
 def test_mudanca_no_lancamento_cria_versao_nova(como_funcionario, rede):
     como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"})
-    _lancar(como_funcionario, rede["a"], "2026-01", "5000")
+    _corrigir(como_funcionario, rede["a"], "2026-01", "5000")
 
     segundo = como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"})
     assert segundo.status_code == 201
@@ -208,7 +232,7 @@ def test_versao_anterior_e_preservada(como_funcionario, rede):
         "/v1/snapshots", json={"competencia": "2026-01"}
     ).json()["snapshot"]
 
-    _lancar(como_funcionario, rede["a"], "2026-01", "5000")
+    _corrigir(como_funcionario, rede["a"], "2026-01", "5000")
     como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"})
 
     antigo = como_funcionario.get(f"/v1/snapshots/{primeiro['id']}")
@@ -223,7 +247,7 @@ def test_impressao_digital_muda_com_o_conteudo(como_funcionario, rede):
     primeiro = como_funcionario.post(
         "/v1/snapshots", json={"competencia": "2026-01"}
     ).json()["snapshot"]
-    _lancar(como_funcionario, rede["a"], "2026-01", "5000")
+    _corrigir(como_funcionario, rede["a"], "2026-01", "5000")
     segundo = como_funcionario.post(
         "/v1/snapshots", json={"competencia": "2026-01"}
     ).json()["snapshot"]
@@ -262,7 +286,7 @@ def test_competencia_sem_snapshot_nao_gera_na_leitura(como_funcionario, rede):
 
 def test_agregado_vigente_e_a_maior_versao(como_funcionario, rede):
     como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"})
-    _lancar(como_funcionario, rede["a"], "2026-01", "5000")
+    _corrigir(como_funcionario, rede["a"], "2026-01", "5000")
     como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"})
 
     vigente = como_funcionario.get("/v1/agregados?competencia=2026-01").json()

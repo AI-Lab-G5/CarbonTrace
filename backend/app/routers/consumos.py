@@ -57,9 +57,13 @@ router = APIRouter(prefix="/v1/consumos", tags=["consumos"])
 def _chave_natural(entrada: ConsumoEntrada) -> str:
     """Identificador deterministico de um lancamento.
 
-    Uma unidade so tem um lancamento por fonte por competencia. Derivar
-    o id dessa chave faz o reenvio do mesmo pedido sobrescrever em vez de
-    duplicar -- idempotencia sem tabela de controle. Ver ADR-006.
+    Uma unidade so tem um lancamento por fonte por competencia. O id
+    derivado dessa combinacao e o que faz o segundo POST para ela falhar
+    no create() -- e virar 409 --, mesmo com o primeiro cancelado.
+
+    Ate o CP3 este mesmo id servia para sobrescrever no reenvio (ADR-006).
+    Isso acabou: reenvio de rede agora e tratado pela Idempotency-Key
+    (ADR-011), e mudar um valor existente e trabalho da correcao.
     """
     return f"{entrada.unidade_id}_{entrada.competencia}_{entrada.fonte_id}"
 
@@ -259,84 +263,6 @@ def criar(
         )
 
     return criado
-
-
-@router.put(
-    "",
-    response_model=Consumo,
-    deprecated=True,
-    summary="[Obsoleto] Grava ou sobrescreve um lancamento",
-)
-def registrar(
-    entrada: ConsumoEntrada,
-    identidade: Identidade = Depends(funcionario_atual),
-    idempotency_key: str | None = Header(default=None, alias=CABECALHO),
-) -> Consumo:
-    """Grava ou atualiza um lancamento, ja calculado.
-
-    PUT e nao POST porque a operacao e idempotente: o mesmo pedido
-    repetido leva ao mesmo estado, sem lancamento duplicado.
-    """
-    corpo = entrada.model_dump(mode="json")
-    chave = validar_chave(idempotency_key)
-    if chave:
-        anterior = buscar_idempotente(
-            identidade.tenant_id,
-            uid=identidade.uid,
-            operacao="registrar_consumo",
-            recurso=_chave_natural(entrada),
-            chave=chave,
-            payload=corpo,
-        )
-        if anterior:
-            return Consumo(**anterior["resposta"])
-
-    unidade = (
-        colecao_do_tenant(identidade.tenant_id, "unidades")
-        .document(entrada.unidade_id)
-        .get()
-    )
-    if not unidade.exists:
-        raise HTTPException(status_code=404, detail="Unidade nao encontrada.")
-
-    _conferir_que_aceita_lancamento(unidade.to_dict(), entrada.fonte_id)
-
-    try:
-        fator = fator_para(entrada.fonte_id, entrada.competencia)
-        resultado = calcular(entrada.quantidade, entrada.unidade_medida, fator)
-    except ErroDeDominio as erro:
-        raise _erro_422(erro) from erro
-
-    doc_id = _chave_natural(entrada)
-    ref = colecao_do_tenant(identidade.tenant_id, "consumos").document(doc_id)
-
-    # Le o anterior antes de sobrescrever. `set` substitui o documento
-    # inteiro, entao sem isto a primeira correcao apagaria a autoria
-    # original e o lancamento passaria a parecer criado por quem
-    # corrigiu -- exatamente o que o CA-01 quer evitar.
-    anterior = ref.get()
-    dados = marcar_atualizacao(
-        documento_de_consumo(entrada, resultado),
-        identidade.uid,
-        anterior.to_dict() if anterior.exists else None,
-    )
-    ref.set(dados)
-
-    gravado = consumo_de_documento(doc_id, dados)
-
-    if chave:
-        guardar_idempotente(
-            identidade.tenant_id,
-            uid=identidade.uid,
-            operacao="registrar_consumo",
-            recurso=doc_id,
-            chave=chave,
-            payload=corpo,
-            resposta=gravado.model_dump(mode="json"),
-            status_code=200,
-        )
-
-    return gravado
 
 
 def _buscar_consumo(tenant_id: str, consumo_id: str):
