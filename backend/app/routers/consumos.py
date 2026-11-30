@@ -11,8 +11,16 @@ from app.auth import Identidade, funcionario_atual
 from app.db import colecao_do_tenant, em_transacao
 from app.dominio.calculo import calcular, recalcular
 from app.dominio.erros import ErroDeDominio
-from app.dominio.revisoes import ATIVO, PRIMEIRA_REVISAO
-from app.models import Consumo, ConsumoEntrada, Pagina, Revisao
+from app.dominio.numeros import como_texto
+from app.dominio.revisoes import (
+    ATIVO,
+    PRIMEIRA_REVISAO,
+    LancamentoCancelado,
+    MotivoObrigatorio,
+    RevisaoDesatualizada,
+    conferir_alteracao,
+)
+from app.models import Consumo, ConsumoEntrada, CorrecaoEntrada, Pagina, Revisao
 from app.services.autoria import marcar_atualizacao, marcar_criacao
 from app.services.fatores import fator_da_versao, fator_para
 from app.services.idempotencia import (
@@ -362,6 +370,132 @@ def listar_revisoes(
         limite=limite,
         proximo_cursor=proximo,
     )
+
+
+def _erro_de_alteracao(erro: ErroDeDominio) -> HTTPException:
+    """Traduz a recusa de uma alteracao em HTTP.
+
+    Motivo vazio e erro de preenchimento: 422. Cancelado e revisao
+    desatualizada sao conflito com o estado gravado: 409 -- o pedido
+    em si estava bem formado.
+    """
+    if isinstance(erro, MotivoObrigatorio):
+        return HTTPException(status_code=422, detail=erro.mensagem())
+    if isinstance(erro, (LancamentoCancelado, RevisaoDesatualizada)):
+        return HTTPException(status_code=409, detail=erro.mensagem())
+    return _erro_422(erro)
+
+
+@router.post(
+    "/{consumo_id}/corrigir",
+    response_model=Consumo,
+    responses={
+        409: {"description": "Revisao desatualizada ou lancamento cancelado"},
+    },
+    summary="Correcao retroativa: grava a revisao seguinte",
+    description=(
+        "Exige `motivo` e `revisao_base`. Na mesma transacao: se a "
+        "revisao atual nao for a `revisao_base`, devolve 409; senao "
+        "grava a revisao N+1, imutavel, e atualiza o lancamento. Usa a "
+        "mesma versao de fator da revisao atual -- a correcao muda a "
+        "quantidade, nao a metodologia."
+    ),
+)
+def corrigir(
+    consumo_id: str,
+    entrada: CorrecaoEntrada,
+    identidade: Identidade = Depends(funcionario_atual),
+    idempotency_key: str | None = Header(default=None, alias=CABECALHO),
+) -> Consumo:
+    corpo = entrada.model_dump(mode="json")
+
+    chave = validar_chave(idempotency_key)
+    if chave:
+        anterior = buscar_idempotente(
+            identidade.tenant_id,
+            uid=identidade.uid,
+            operacao="corrigir_consumo",
+            recurso=consumo_id,
+            chave=chave,
+            payload=corpo,
+        )
+        if anterior:
+            return Consumo(**anterior["resposta"])
+
+    ref, doc = _buscar_consumo(identidade.tenant_id, consumo_id)
+    gravado = doc.to_dict()
+
+    # Calculo fora da transacao: depende so do que nao muda entre
+    # revisoes (fonte e versao de fator ficam fixas). Dentro da
+    # transacao fica so o que precisa ser decidido sobre o valor atual.
+    try:
+        fator = fator_da_versao(gravado["fonte_id"], gravado["fator_versao"])
+        resultado = calcular(entrada.quantidade, entrada.unidade_medida, fator)
+    except ErroDeDominio as erro:
+        raise _erro_422(erro) from erro
+
+    def gravar(transacao):
+        atual = ref.get(transaction=transacao).to_dict()
+
+        nova = conferir_alteracao(
+            status_atual=atual.get("status", ATIVO),
+            revisao_atual=atual.get("revisao_atual", PRIMEIRA_REVISAO),
+            revisao_base=entrada.revisao_base,
+            motivo=entrada.motivo,
+        )
+
+        dados = marcar_atualizacao(
+            {
+                **atual,
+                "quantidade_informada": como_texto(resultado.quantidade_informada),
+                "unidade_informada": resultado.unidade_informada,
+                "quantidade_convertida": como_texto(resultado.quantidade_convertida),
+                "unidade_base": resultado.unidade_base,
+                "fator_valor": como_texto(resultado.fator_valor),
+                "emissao_kg_co2e": como_texto(resultado.emissao_kg_co2e),
+                "revisao_atual": nova,
+            },
+            identidade.uid,
+            atual,
+        )
+
+        # create na revisao: se o numero ja existir, algo deu muito
+        # errado, e falhar e melhor que reescrever historico.
+        transacao.create(
+            ref.collection("revisoes").document(id_da_revisao(nova)),
+            documento_de_revisao(
+                dados,
+                numero=nova,
+                tipo="correcao",
+                status=ATIVO,
+                motivo=entrada.motivo,
+                uid=identidade.uid,
+                instante=dados["atualizado_em"],
+            ),
+        )
+        transacao.set(ref, dados)
+        return dados
+
+    try:
+        dados = em_transacao(gravar)
+    except ErroDeDominio as erro:
+        raise _erro_de_alteracao(erro) from erro
+
+    corrigido = consumo_de_documento(consumo_id, dados)
+
+    if chave:
+        guardar_idempotente(
+            identidade.tenant_id,
+            uid=identidade.uid,
+            operacao="corrigir_consumo",
+            recurso=consumo_id,
+            chave=chave,
+            payload=corpo,
+            resposta=corrigido.model_dump(mode="json"),
+            status_code=200,
+        )
+
+    return corrigido
 
 
 @router.post("/{consumo_id}/recalculo", response_model=Consumo)

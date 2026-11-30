@@ -140,3 +140,167 @@ def test_historico_de_outra_empresa_da_404(como_funcionario, como_outra_empresa,
 
 def test_historico_de_lancamento_inexistente_da_404(como_funcionario):
     assert como_funcionario.get("/v1/consumos/nao-existe/revisoes").status_code == 404
+
+
+# --------------------------------------------------------------------
+# Correcao retroativa
+# --------------------------------------------------------------------
+
+
+def _corrigir(cliente, consumo_id, quantidade="1000", base=1, motivo="leitura errada", **extra):
+    return cliente.post(
+        f"/v1/consumos/{consumo_id}/corrigir",
+        json={
+            "quantidade": quantidade,
+            "unidade_medida": "kWh",
+            "motivo": motivo,
+            "revisao_base": base,
+            **extra,
+        },
+    )
+
+
+@pytest.fixture
+def consumo(como_funcionario, unidade):
+    return como_funcionario.post("/v1/consumos", json=_lancamento(unidade, "1500")).json()
+
+
+def test_correcao_grava_a_revisao_2(como_funcionario, consumo):
+    """1500 kWh corrigido para 1000 kWh: 63,900 vira 42,600."""
+    corrigido = _corrigir(como_funcionario, consumo["id"])
+    assert corrigido.status_code == 200
+    assert corrigido.json()["revisao_atual"] == 2
+    assert corrigido.json()["emissao_kg_co2e"] == "42.600"
+
+
+def test_correcao_preserva_a_revisao_anterior(como_funcionario, consumo):
+    """O ponto das revisoes: o valor antigo continua consultavel."""
+    _corrigir(como_funcionario, consumo["id"])
+
+    historico = como_funcionario.get(f"/v1/consumos/{consumo['id']}/revisoes").json()
+    revisoes = {r["revisao"]: r for r in historico["itens"]}
+
+    assert revisoes[1]["emissao_kg_co2e"] == "63.900"
+    assert revisoes[1]["tipo"] == "criacao"
+    assert revisoes[2]["emissao_kg_co2e"] == "42.600"
+    assert revisoes[2]["tipo"] == "correcao"
+    assert revisoes[2]["motivo"] == "leitura errada"
+
+
+def test_revisao_base_desatualizada_da_409(como_funcionario, consumo):
+    """Duas pessoas abriram a revisao 1; a segunda a enviar perde.
+
+    Se a segunda correcao fosse aceita, apagaria a primeira sem que
+    ninguem soubesse -- exatamente o que o controle otimista impede.
+    """
+    assert _corrigir(como_funcionario, consumo["id"], "1000", base=1).status_code == 200
+
+    atrasada = _corrigir(como_funcionario, consumo["id"], "2000", base=1)
+    assert atrasada.status_code == 409
+    assert "revisao atual e 2" in atrasada.json()["detail"]
+
+    # A primeira correcao continua de pe.
+    atual = como_funcionario.get(f"/v1/consumos/{consumo['id']}").json()
+    assert atual["emissao_kg_co2e"] == "42.600"
+
+
+def test_correcoes_em_sequencia_avancam_a_base(como_funcionario, consumo):
+    _corrigir(como_funcionario, consumo["id"], "1000", base=1)
+    terceira = _corrigir(como_funcionario, consumo["id"], "500", base=2)
+    assert terceira.status_code == 200
+    assert terceira.json()["revisao_atual"] == 3
+
+
+def test_correcao_mantem_a_versao_do_fator(como_funcionario, unidade, banco):
+    """Corrigir a quantidade nao troca a metodologia.
+
+    Cenario: lancamento de 2025-06 feito com a v1. Depois, uma versao
+    nova (v1b) e publicada cobrindo o mesmo mes, com outro fator. A
+    correcao tem de continuar na v1 -- senao, consertar um erro de
+    digitacao trocaria o fator sem ninguem pedir.
+
+    A primeira versao deste teste so lancava em 2025 e corrigia. Para
+    2025 o fator "vigente" ja e a v1, entao usar a versao do lancamento
+    ou a vigente dava o mesmo numero, e o teste passava mesmo com o
+    codigo errado. A mutacao mostrou.
+    """
+    antigo = como_funcionario.post(
+        "/v1/consumos", json=_lancamento(unidade, "1500", competencia="2025-06")
+    ).json()
+    assert antigo["fator_versao"] == "v1"
+    assert antigo["emissao_kg_co2e"] == "57.750"
+
+    fatores = banco.collection("fatores")
+    v1b = fatores.document("v1").get().to_dict()
+    v1b["vigencia_inicio"] = "2025-06"
+    for fator in v1b["fatores"]:
+        if fator["fonte_id"] == "eletricidade":
+            fator["kg_co2e_por_unidade"] = "0.0500"
+    fatores.document("v1b").set(v1b)
+
+    # Confirma que o cenario e o que diz ser: um lancamento NOVO em
+    # 2025-06 agora pegaria a v1b.
+    novo = como_funcionario.post(
+        "/v1/consumos",
+        json=_lancamento(unidade, "1000", competencia="2025-06", fonte="diesel"),
+    ).json()
+    assert novo["fator_versao"] == "v1b"
+
+    corrigido = _corrigir(como_funcionario, antigo["id"], "1000").json()
+    assert corrigido["fator_versao"] == "v1"
+    assert corrigido["emissao_kg_co2e"] == "38.500"  # 1000 x 0,0385, e nao 1000 x 0,0500
+
+def test_correcao_registra_autoria_e_preserva_quem_criou(
+    como_funcionario, como_colega, consumo
+):
+    corrigido = _corrigir(como_colega, consumo["id"]).json()
+    assert corrigido["criado_por_uid"] == "ana"
+    assert corrigido["atualizado_por_uid"] == "carlos"
+
+
+def test_motivo_e_obrigatorio(como_funcionario, consumo):
+    assert _corrigir(como_funcionario, consumo["id"], motivo="").status_code == 422
+    assert _corrigir(como_funcionario, consumo["id"], motivo="   ").status_code == 422
+
+
+def test_correcao_sem_revisao_base_e_recusada(como_funcionario, consumo):
+    resposta = como_funcionario.post(
+        f"/v1/consumos/{consumo['id']}/corrigir",
+        json={"quantidade": "1000", "unidade_medida": "kWh", "motivo": "x"},
+    )
+    assert resposta.status_code == 422
+
+
+def test_correcao_com_unidade_incompativel_da_422(como_funcionario, consumo):
+    resposta = como_funcionario.post(
+        f"/v1/consumos/{consumo['id']}/corrigir",
+        json={"quantidade": "10", "unidade_medida": "L", "motivo": "x", "revisao_base": 1},
+    )
+    assert resposta.status_code == 422
+
+
+def test_correcao_recusada_nao_grava_revisao(como_funcionario, consumo, banco):
+    """Falhou a conferencia, nada muda: nem lancamento, nem historico."""
+    _corrigir(como_funcionario, consumo["id"], "1000", base=1)
+    _corrigir(como_funcionario, consumo["id"], "2000", base=1)  # 409
+
+    assert len(_revisoes_gravadas(banco, consumo["id"])) == 2
+
+
+def test_correcao_de_outra_empresa_da_404(como_outra_empresa, consumo):
+    assert _corrigir(como_outra_empresa, consumo["id"]).status_code == 404
+
+
+def test_correcao_idempotente_nao_cria_duas_revisoes(como_funcionario, consumo, banco):
+    cabecalhos = {"Idempotency-Key": "corr-1"}
+    corpo = {"quantidade": "1000", "unidade_medida": "kWh", "motivo": "x", "revisao_base": 1}
+    url = f"/v1/consumos/{consumo['id']}/corrigir"
+
+    primeira = como_funcionario.post(url, json=corpo, headers=cabecalhos)
+    segunda = como_funcionario.post(url, json=corpo, headers=cabecalhos)
+
+    # Sem a chave, a segunda daria 409 (base 1, atual 2). Com ela,
+    # devolve a correcao ja feita.
+    assert primeira.status_code == segunda.status_code == 200
+    assert segunda.json() == primeira.json()
+    assert len(_revisoes_gravadas(banco, consumo["id"])) == 2

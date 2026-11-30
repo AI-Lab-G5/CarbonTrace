@@ -249,6 +249,44 @@ class ConsumoEntrada(BaseModel):
             raise ValueError(erro.mensagem()) from erro
 
 
+
+class _AlteracaoDeLancamento(BaseModel):
+    """O que toda alteracao de lancamento exige: motivo e revisao_base."""
+
+    motivo: str = Field(
+        min_length=1,
+        max_length=500,
+        description="Fica registrado na revisao. Obrigatorio.",
+    )
+    revisao_base: int = Field(
+        ge=1,
+        description=(
+            "A revisao sobre a qual esta alteracao foi feita -- o "
+            "`revisao_atual` que a tela tinha. Se outra pessoa alterou "
+            "antes, a resposta e 409."
+        ),
+    )
+
+    @field_validator("motivo")
+    @classmethod
+    def motivo_nao_vazio(cls, v: str) -> str:
+        limpo = v.strip()
+        if not limpo:
+            raise ValueError("Motivo nao pode ser so espaco.")
+        return limpo
+
+
+class CorrecaoEntrada(_AlteracaoDeLancamento):
+    """Correcao retroativa: nova quantidade e unidade de medida."""
+
+    quantidade: Quantidade = Field(description="Texto, ex.: \"1500.5\"")
+    unidade_medida: str = Field(min_length=1, max_length=10)
+
+
+class CancelamentoEntrada(_AlteracaoDeLancamento):
+    """Cancelamento logico: so motivo e revisao_base."""
+
+
 class Consumo(Autoria):
     """Lancamento ja calculado e persistido.
 
