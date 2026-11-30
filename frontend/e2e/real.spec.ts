@@ -31,7 +31,7 @@ test('J1-J3 real: cadastro, consumo, recarga, fator original e logout', async ({
  await page.getByRole('button',{name:'Salvar consumo'}).click();
  await expect(page.getByRole('alert')).toContainText('decimal não negativa');
  await page.getByLabel('Quantidade',{exact:true}).fill('1');
- const responsePromise=page.waitForResponse(r=>r.url().endsWith('/v1/consumos') && r.request().method()==='PUT');
+ const responsePromise=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/v1/consumos') && r.request().method()==='PUT');
  await page.getByRole('button',{name:'Salvar consumo'}).click();
  const saved=await (await responsePromise).json();
  expect(saved.criado_por_uid).toBeTruthy();
@@ -88,6 +88,10 @@ firebase_admin.initialize_app(options={"projectId": "demo-carbontrace"})
 user = auth.create_user(email=${JSON.stringify(j4Email)}, password=${JSON.stringify(password)})
 auth.set_custom_user_claims(user.uid, {"tenant_id": ${JSON.stringify(tenant)}, "papel": "funcionario"})
 root = get_db().collection("tenants").document(${JSON.stringify(tenant)})
+root.collection("unidades").document("pendente").set({
+    "nome": "Loja pendente", "codigo": "pendente", "cidade": "Cidade QA", "uf": "SP",
+    "fontes_esperadas": ["eletricidade"],
+})
 for index, region in enumerate(["DF", "DF", "GO"], start=1):
     unit_id = f"u{index}"
     root.collection("unidades").document(unit_id).set({
@@ -122,6 +126,12 @@ for index, region in enumerate(["DF", "DF", "GO"], start=1):
   await expect(page.getByText(region, { exact: true }).and(page.locator('dt')).locator('..')).toContainText('200,000 kgCO₂e');
  }
  const rows = page.getByRole('listitem').filter({ hasText: /Loja QA/ });
+ await expect(rows).toHaveCount(3);
+ await expect(page.getByText(/Fontes faltantes: Eletricidade/)).toBeVisible();
+ await page.getByRole('button', {name:'Filtrar unidade Loja pendente'}).click();
+ await expect(page.getByText('Coleta ausente', {exact:true})).toBeVisible();
+ await expect(rows).toHaveCount(0);
+ await page.getByRole('button', {name:'Limpar filtro de unidade'}).click();
  await expect(rows).toHaveCount(3);
  for (const [index, value] of [[1, '100'], [2, '100'], [3, '200']] as const) {
   await expect(rows.filter({ hasText: `Loja QA ${index}` })).toContainText(`${value},000 kgCO₂e`);

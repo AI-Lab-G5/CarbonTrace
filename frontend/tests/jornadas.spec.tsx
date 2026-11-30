@@ -102,7 +102,7 @@ test('salva decimal pela API, consulta fator versionado e reproduz cálculo orig
  mockJourney(); renderJornadas('/consumos'); await fillConsumption();
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
  expect(await screen.findByText('✓ Consumo salvo e consultado pela API.')).toBeVisible();
- expect(api).toHaveBeenCalledWith('/v1/consumos', 'token', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ unidade_id: 'u', competencia: '2025-10', fonte_id: 'eletricidade', quantidade: '1.5', unidade_medida: 'MWh' }) }));
+ expect(api).toHaveBeenCalledWith('/v1/consumos?somente_criar=true', 'token', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ unidade_id: 'u', competencia: '2025-10', fonte_id: 'eletricidade', quantidade: '1.5', unidade_medida: 'MWh' }) }));
  expect(screen.getByRole('region', { name: 'Resultado salvo' })).toHaveTextContent('57,750 kgCO₂e');
  expect(api).toHaveBeenCalledWith('/v1/fontes/versoes/v1', 'token', undefined);
  fireEvent.click(screen.getByRole('button', { name: 'Conferir cálculo original' }));

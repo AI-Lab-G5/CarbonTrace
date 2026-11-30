@@ -6,7 +6,7 @@ import { DashboardFilters, DashboardPanel, type Selection } from '@/components/d
 import type { Pagina } from '@/types/api';
 import type { Snapshot, SnapshotSummary, SnapshotComparison, SnapshotUnit } from '@/types/dashboard';
 import { formatDecimal } from '@/utils/decimal';
-import { periodName } from '@/utils/presentation';
+import { periodName, sourceName } from '@/utils/presentation';
 
 const pageSize = '20';
 const initialSelection: Selection = { month: '', unit: '', region: '', snapshot: '' };
@@ -151,9 +151,9 @@ function SnapshotResult({ month, snapshotId, read }: { month: string; snapshotId
   return <section className="card">
     <label>Região<select value={region} onChange={event => setRegion(event.target.value)}>
       <option value="">Todas as regiões</option>
-      {snapshot.por_regiao.map(item => <option key={item.regiao} value={item.regiao}>{regionName(item.regiao)}</option>)}
+      {(snapshot.regioes_disponiveis ?? snapshot.por_regiao.map(item => item.regiao)).map(value => <option key={value} value={value}>{regionName(value)}</option>)}
     </select></label>
-    <p className="nota">O filtro de região altera as linhas de unidades. Totais e mediana abrangem o snapshot inteiro.</p>
+    <p className="nota">Os filtros alteram as linhas de unidades. Totais e mediana abrangem o snapshot inteiro.</p>
     <SnapshotData key={snapshot.id} snapshot={snapshot} read={read} region={region}/>
   </section>;
 }
@@ -165,8 +165,10 @@ function SnapshotData({ snapshot, region, read }: { snapshot: Snapshot; region: 
   return <>
     <DashboardPanel state={{ kind: 'ready', data: {
       context: `${periodName(snapshot.competencia)} · versão ${snapshot.versao} · Todas as unidades e regiões do snapshot`,
-      coverage: 'O snapshot não informa a completude por fonte esperada.',
-      partial: null,
+      coverage: snapshot.unidades_pendentes == null
+        ? 'Este snapshot não registra a completude por fonte esperada.'
+        : `${snapshot.unidades_pendentes} unidade(s) com coleta pendente nas fontes configuradas.`,
+      partial: snapshot.unidades_pendentes == null ? null : snapshot.unidades_pendentes > 0,
       total: snapshot.total_kg_co2e,
       median: comparison?.disponivel ? comparison.mediana_kg_co2e : null,
       medianReason: comparison?.motivo ?? (result.phase === 'loading' ? 'carregando comparação' : 'comparação ainda não carregada'),
@@ -183,21 +185,32 @@ function SnapshotData({ snapshot, region, read }: { snapshot: Snapshot; region: 
 function SnapshotUnits({ base, region, read, comparison }: {
   base: string; region: string; read: ReadApi; comparison: SnapshotComparison | null;
 }) {
+  const [selection, setSelection] = useState<SnapshotUnit | null>(null);
   const [cursor, setCursor] = useState('');
-  return <UnitsPage key={cursor} base={base} region={region} read={read} comparison={comparison} cursor={cursor} onPage={setCursor}/>;
+  function select(unit: SnapshotUnit | null) {
+    setSelection(unit);
+    setCursor('');
+  }
+  return <>
+    {selection && <p role="status">Unidade selecionada: {selection.unidade_nome}</p>}
+    {selection && <button className="btn ghost" onClick={() => select(null)}>Limpar filtro de unidade</button>}
+    <UnitsPage key={JSON.stringify([cursor, selection?.unidade_id])}
+      base={base} region={region} read={read} comparison={comparison}
+      cursor={cursor} onPage={setCursor} unit={selection} onSelect={select}/>
+  </>;
 }
 
-function UnitsPage({ base, region, read, comparison, cursor, onPage }: {
+function UnitsPage({ base, region, read, comparison, cursor, onPage, unit, onSelect }: {
   base: string; region: string; read: ReadApi; comparison: SnapshotComparison | null;
   cursor: string; onPage: (cursor: string) => void;
+  unit: SnapshotUnit | null; onSelect: (unit: SnapshotUnit) => void;
 }) {
-  const [unit, setUnit] = useState('');
   const query = new URLSearchParams({ limite: pageSize });
   if (region) query.set('regiao', region);
+  if (unit) query.set('unidade_id', unit.unidade_id);
   if (cursor) query.set('cursor', cursor);
   const { result, retry } = useDashboardQuery<Pagina<SnapshotUnit>>(`${base}/unidades?${query}`, read);
   const rows = result.phase === 'ready' ? result.data?.itens ?? [] : [];
-  const visible = unit ? rows.filter(row => row.unidade_id === unit) : rows;
   const comparisons = new Map(comparison?.linhas.map(item => [item.unidade_id, item]));
   const next = result.phase === 'ready' ? result.data?.proximo_cursor : null;
   return <section className="dashboard-group">
@@ -205,19 +218,19 @@ function UnitsPage({ base, region, read, comparison, cursor, onPage }: {
     {result.phase === 'loading' && <p role="status">Carregando unidades do snapshot…</p>}
     {result.phase === 'error' && <FormFeedback message={result.message} retry={retry}/>}
     {result.phase === 'ready' && !rows.length && <p role="status">Nenhuma unidade encontrada para este recorte.</p>}
-    {rows.length > 0 && <label>Unidade nesta página<select value={unit} onChange={event => setUnit(event.target.value)}>
-      <option value="">Todas nesta página</option>
-      {rows.map(row => <option key={row.unidade_id} value={row.unidade_id}>{row.unidade_nome}</option>)}
-    </select></label>}
     <ul className="dashboard-ranking snapshot-units">
-      {visible.map(row => {
+      {rows.map(row => {
         const item = comparisons.get(row.unidade_id);
         const missing = row.fontes_lancadas === 0;
         return <li key={row.unidade_id}>
-          <strong>{row.posicao}º · {row.unidade_nome}</strong>
+          <strong>{row.posicao == null ? row.unidade_nome : `${row.posicao}º · ${row.unidade_nome}`}</strong>
+          {!unit && <button className="text-link" type="button" onClick={() => onSelect(row)}
+            aria-label={`Filtrar unidade ${row.unidade_nome}`}>Filtrar esta unidade</button>}
           <span>{regionName(row.regiao)} · {row.unidade_ativa ? 'Ativa' : 'Desativada'}</span>
           <span>{missing ? 'Coleta ausente' : `${formatDecimal(row.emissao_kg_co2e, 3)} kgCO₂e`}</span>
-          {missing && <p>⚠ Pendência de coleta</p>}
+          {Boolean(row.fontes_faltantes?.length) && <p>⚠ Fontes faltantes: {row.fontes_faltantes?.map(sourceName).join(', ')}</p>}
+          {row.fontes_faltantes == null && <p>ⓘ Completude indisponível nesta versão</p>}
+          {row.fontes_esperadas?.length === 0 && <p>ⓘ Nenhuma fonte esperada configurada neste snapshot</p>}
           {row.regiao === '--' && <p>⚠ Pendência cadastral</p>}
           {item && comparison?.disponivel
             ? <p>{item.alerta ? '⚠ Atenção' : '✓ Sem alerta'} · Desvio: {item.desvio_percentual.replace('.', ',')}%</p>

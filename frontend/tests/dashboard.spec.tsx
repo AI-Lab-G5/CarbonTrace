@@ -39,6 +39,12 @@ test('consulta agregado, versão, comparação e páginas sem recalcular os tota
     if (path.startsWith('/v1/snapshots?')) return { itens: [latest], proximo_cursor: null };
     if (path === `/v1/snapshots/${first}`) return latest;
     if (path.endsWith('/comparacao')) return comparison;
+    if (path.includes('unidade_id=u2')) {
+      return { itens: [{
+        ...unit, unidade_id: 'u2', unidade_nome: 'Loja Sul', emissao_kg_co2e: '0',
+        fontes_esperadas: ['eletricidade', 'diesel'], fontes_faltantes: ['diesel'],
+      }], proximo_cursor: null };
+    }
     if (path.includes('cursor=u1')) {
       return { itens: [{ ...unit, unidade_id: 'u2', unidade_nome: 'Loja Sul', emissao_kg_co2e: '0' }], proximo_cursor: null };
     }
@@ -58,6 +64,10 @@ test('consulta agregado, versão, comparação e páginas sem recalcular os tota
   expect(screen.queryByText('Coleta ausente')).not.toBeInTheDocument();
   expect(screen.getByText('Total do recorte').parentElement).toHaveTextContent('400,000 kgCO₂e');
   expect(api).toHaveBeenCalledWith(`/v1/snapshots/${first}/unidades?limite=20&regiao=DF&cursor=u1`, 'test-token', expect.anything());
+  fireEvent.click(screen.getByRole('button', { name: 'Filtrar unidade Loja Sul' }));
+  expect(await screen.findByText(/Fontes faltantes: Diesel/)).toBeVisible();
+  expect(api).toHaveBeenCalledWith(`/v1/snapshots/${first}/unidades?limite=20&regiao=DF&unidade_id=u2`, 'test-token', expect.anything());
+  expect(screen.getByRole('button', { name: 'Limpar filtro de unidade' })).toBeVisible();
   fireEvent.change(screen.getByLabelText('Snapshot'), { target: { value: first } });
   await waitFor(() => expect(api).toHaveBeenCalledWith(`/v1/snapshots/${first}`, 'test-token', expect.anything()));
   expect(api.mock.calls.every(call => !call[2]?.method)).toBe(true);

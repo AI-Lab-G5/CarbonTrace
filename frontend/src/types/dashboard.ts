@@ -6,6 +6,8 @@ export interface SnapshotSummary {
   total_kg_co2e: string;
 }
 export interface Snapshot extends SnapshotSummary {
+  unidades_pendentes?: number | null;
+  regioes_disponiveis?: string[] | null;
   por_regiao: { regiao: string; emissao_kg_co2e: string }[];
   por_escopo: { escopo: string; emissao_kg_co2e: string }[];
 }
@@ -16,7 +18,9 @@ export interface SnapshotUnit {
   emissao_kg_co2e: string;
   fontes_lancadas: number;
   unidade_ativa: boolean;
-  posicao: number;
+  posicao: number | null;
+  fontes_esperadas?: string[] | null;
+  fontes_faltantes?: string[] | null;
 }
 export interface SnapshotComparison {
   disponivel: boolean;
