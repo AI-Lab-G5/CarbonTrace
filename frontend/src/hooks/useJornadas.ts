@@ -1,20 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { request } from '@/api';
-import type { Consumo, Fator, Pagina, Unidade, Versao } from '@/types/api';
+import { FONTES_APROVADAS, type Consumo, type Fator, type Pagina, type Unidade, type Versao } from '@/types/api';
 import { decimalInput } from '@/utils/decimal';
 import { fieldErrors, FormValidationError, type FieldErrors } from '@/utils/validation';
 import { readDraft, writeDraft } from '@/utils/drafts';
 
+function emptyUnitDraft(uid?: string) {
+  return {
+    codigo: '', nome: '', cidade: '', uf: '', fontes: '',
+    ...(uid ? readDraft(uid, 'unit', ['codigo', 'nome', 'cidade', 'uf', 'fontes']) : {}),
+  };
+}
+
 export function useJornadas(user: User, expired: () => void) {
   const [draft] = useState(() => readDraft(user.uid, 'consumption', ['unit', 'period', 'source', 'quantity', 'measure']));
-  const [unitDraft, setUnitDraft] = useState(() => ({ nome: '', cidade: '', uf: '', ...readDraft(user.uid, 'unit', ['nome', 'cidade', 'uf']) }));
+  const [unitDraft, setUnitDraft] = useState(() => (emptyUnitDraft(user.uid)));
   const [draftRestored, setDraftRestored] = useState(Boolean(Object.values(draft).some(Boolean)));
   const [units, setUnits] = useState<Unidade[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [unit, setUnit] = useState(draft.unit || '');
   const [period, setPeriod] = useState(draft.period || '');
-  const [sources, setSources] = useState<Fator[]>([]);
+  const [catalog, setSources] = useState<Fator[]>([]);
   const [source, setSource] = useState(draft.source || '');
   const [quantity, setQuantity] = useState(draft.quantity || '');
   const [measure, setMeasure] = useState(draft.measure || '');
@@ -47,6 +54,11 @@ export function useJornadas(user: User, expired: () => void) {
   const [unitsLoading, setUnitsLoading] = useState(true);
   const [catalogLoading, setCatalogLoading] = useState(/^\d{4}-(0[1-9]|1[0-2])$/.test(draft.period || ''));
   const [catalogError, setCatalogError] = useState('');
+  const selectedStore = units.find(item => item.id === unit);
+  const expectedSources = selectedStore?.fontes_esperadas;
+  const sources = expectedSources?.length
+    ? catalog.filter(item => expectedSources.some(sourceId => sourceId === item.fonte_id))
+    : catalog;
   const query = new URLSearchParams({ limite: '20', ...(unit ? { unidade_id: unit } : {}), ...(period ? { competencia: period } : {}) }).toString();
   useEffect(() => { writeDraft(user.uid, 'consumption', { unit, period, source, quantity, measure }); }, [user.uid, unit, period, source, quantity, measure]);
   useEffect(() => { writeDraft(user.uid, 'unit', unitDraft); }, [user.uid, unitDraft]);
@@ -135,6 +147,7 @@ export function useJornadas(user: User, expired: () => void) {
     await loadFactor(saved.fator_versao, saved.fonte_id);
   }
   function selectUnit(value: string) {
+    setSource(''); setMeasure('');
     factorGeneration.current++; setFactorLoading(false); setFactorError('');
     setUnit(value); setRecordsError(''); setConsumptionError(''); clearFieldError('unidade_id'); setRecords([]); setResult(null); setRecordCursor(null); setLoading(true);
   }
@@ -147,23 +160,52 @@ export function useJornadas(user: User, expired: () => void) {
   function retryRecords() { setRecordsError(''); setLoading(true); setReload(r => r + 1); }
   function retry() { recovery.current?.(); }
   function retryCatalog() { setCatalogError(''); setCatalogLoading(true); setCatalogReload(r => r + 1); }
-  function createUnit(data: FormData, reset: () => void) {
+  function saveUnit(data: FormData, editing?: Unidade) {
     return action(async () => {
-      const input = { nome: String(data.get('nome')).trim(), cidade: String(data.get('cidade')).trim(), uf: String(data.get('uf')).trim().toUpperCase() };
+      const input = {
+        nome: String(data.get('nome') ?? '').trim(),
+        cidade: String(data.get('cidade') ?? '').trim(),
+        uf: String(data.get('uf') ?? '').trim().toUpperCase(),
+        fontes_esperadas: FONTES_APROVADAS.filter(sourceId => data.getAll('fontes_esperadas').includes(sourceId)),
+      };
+      const codigo = String(data.get('codigo') ?? '').trim();
       const fields: FieldErrors = {};
+      if (!editing && (!codigo || codigo.includes('/'))) fields.codigo = 'Informe um código sem barras.';
       if (!input.nome) fields.nome = 'Informe o nome da unidade.';
       if (!input.cidade) fields.cidade = 'Informe a cidade da unidade.';
       if (!/^[A-Z]{2}$/.test(input.uf)) fields.uf = 'Informe a UF com duas letras, como DF ou SP.';
       if (Object.keys(fields).length) throw new FormValidationError(fields);
-      const created = await api<Unidade>('/v1/unidades', { method: 'POST', body: JSON.stringify(input) });
-      setUnits(current => [...current, created]); setCreatedId(created.id); setMessage('Unidade cadastrada.'); setUnitDraft({ nome: '', cidade: '', uf: '' }); writeDraft(user.uid, 'unit', {}); reset();
+      if (editing) {
+        const updated = await api<Unidade>(`/v1/unidades/${encodeURIComponent(editing.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ ...input, ativa: data.has('ativa') }),
+        });
+        setUnits(current => current.map(item => item.id === updated.id ? updated : item));
+        setSelectedUnit(current => current?.id === updated.id ? updated : current);
+        setMessage('Unidade atualizada.');
+      } else {
+        const created = await api<Unidade>('/v1/unidades', {
+          method: 'POST',
+          body: JSON.stringify({ codigo, ...input }),
+        });
+        setUnits(current => [...current, created]);
+        setCreatedId(created.id);
+        setMessage('Unidade cadastrada.');
+        setUnitDraft(emptyUnitDraft());
+        writeDraft(user.uid, 'unit', {});
+      }
     }, 'unit');
+  }
+  function beginUnitForm() {
+    setUnitFormError('');
+    setInvalidFields({});
   }
   function saveConsumption() {
     return action(async () => {
       const fields: FieldErrors = {};
       let quantidade = '';
       try { quantidade = decimalInput(quantity); } catch (e) { fields.quantidade = (e as Error).message; }
+      if (selectedStore?.ativa === false) fields.unidade_id = 'Esta unidade está desativada. Seu histórico continua disponível.';
       if (!unit) fields.unidade_id = 'Selecione a loja deste consumo.';
       if (!source) fields.fonte_id = 'Selecione a fonte do consumo.';
       if (!sources.find(f => f.fonte_id === source)?.unidades_aceitas.includes(measure)) fields.unidade_medida = 'Selecione uma medida compatível com a fonte.';
@@ -214,5 +256,5 @@ export function useJornadas(user: User, expired: () => void) {
     records, result, factor, selectedUnit, createdId, savedId, message, error, busy, operation,
     unitsError, recordsError, unitFormError, consumptionError, invalidFields, clearFieldError, factorError, factorLoading, unitDraft, updateUnitDraft, draftRestored, clearConsumptionDraft, attempt,
     recordCursor, loading, unitsLoading, catalogLoading, catalogError, selectUnit, selectPeriod, selectSource,
-    retry, retryUnits, retryRecords, retryCatalog, retryFactor: () => { if (result) void loadFactor(result.fator_versao, result.fonte_id); }, createUnit, saveConsumption, moreUnits, moreRecords, consultUnit, consultRecord, checkOriginal };
+    retry, retryUnits, retryRecords, retryCatalog, retryFactor: () => { if (result) void loadFactor(result.fator_versao, result.fonte_id); }, saveUnit, beginUnitForm, selectedStore, saveConsumption, moreUnits, moreRecords, consultUnit, consultRecord, checkOriginal };
 }

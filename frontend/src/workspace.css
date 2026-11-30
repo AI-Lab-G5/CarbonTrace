@@ -146,3 +146,7 @@ button:disabled { transform: none; }
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .unit-card:hover { transform: none; }
 }
+
+.unit-checkboxes { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; margin-block: .75rem; }
+.unit-checkboxes label { flex-direction: row; align-items: center; min-height: 44px; }
+.unit-checkboxes input { accent-color: var(--accent); }
