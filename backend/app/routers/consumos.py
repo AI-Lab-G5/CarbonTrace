@@ -12,7 +12,7 @@ from app.db import colecao_do_tenant, em_transacao
 from app.dominio.calculo import calcular, recalcular
 from app.dominio.erros import ErroDeDominio
 from app.dominio.revisoes import ATIVO, PRIMEIRA_REVISAO
-from app.models import Consumo, ConsumoEntrada, Pagina
+from app.models import Consumo, ConsumoEntrada, Pagina, Revisao
 from app.services.autoria import marcar_atualizacao, marcar_criacao
 from app.services.fatores import fator_da_versao, fator_para
 from app.services.idempotencia import (
@@ -32,6 +32,7 @@ from app.services.persistencia import (
     documento_de_revisao,
     id_da_revisao,
     resultado_de_consumo,
+    revisao_de_documento,
 )
 
 router = APIRouter(prefix="/v1/consumos", tags=["consumos"])
@@ -320,6 +321,47 @@ def registrar(
         )
 
     return gravado
+
+
+def _buscar_consumo(tenant_id: str, consumo_id: str):
+    """Ref e snapshot do lancamento, ou 404.
+
+    Busca sob o caminho do tenant de quem chama: lancamento de outra
+    empresa responde igual a lancamento inexistente.
+    """
+    ref = colecao_do_tenant(tenant_id, "consumos").document(consumo_id)
+    doc = ref.get()
+    if not doc.exists:
+        raise HTTPException(status_code=404, detail="Consumo nao encontrado.")
+    return ref, doc
+
+
+@router.get(
+    "/{consumo_id}/revisoes",
+    response_model=Pagina[Revisao],
+    summary="Historico de revisoes do lancamento",
+    description=(
+        "Da revisao 1 em diante, em ordem. Cada revisao traz o lancamento "
+        "inteiro como estava naquele momento, inclusive fator e versao, "
+        "com motivo, autor e data."
+    ),
+)
+def listar_revisoes(
+    consumo_id: str,
+    limite: int = Query(default=LIMITE_PADRAO, ge=1, le=LIMITE_MAXIMO),
+    cursor: str | None = Query(default=None),
+    identidade: Identidade = Depends(funcionario_atual),
+) -> Pagina[Revisao]:
+    ref, _ = _buscar_consumo(identidade.tenant_id, consumo_id)
+    colecao = ref.collection("revisoes")
+    documentos, proximo = fatiar(colecao, colecao, cursor, limite)
+    itens = [revisao_de_documento(d.to_dict()) for d in documentos]
+    return Pagina(
+        itens=itens,
+        total_na_pagina=len(itens),
+        limite=limite,
+        proximo_cursor=proximo,
+    )
 
 
 @router.post("/{consumo_id}/recalculo", response_model=Consumo)

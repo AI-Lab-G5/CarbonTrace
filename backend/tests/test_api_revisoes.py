@@ -110,3 +110,33 @@ def test_criacao_em_unidade_inexistente_da_404(como_funcionario):
         como_funcionario.post("/v1/consumos", json=_lancamento("nao-existe")).status_code
         == 404
     )
+
+
+# --------------------------------------------------------------------
+# Historico
+# --------------------------------------------------------------------
+
+
+def test_historico_de_lancamento_novo_tem_so_a_revisao_1(como_funcionario, unidade):
+    criado = como_funcionario.post("/v1/consumos", json=_lancamento(unidade)).json()
+
+    historico = como_funcionario.get(f"/v1/consumos/{criado['id']}/revisoes").json()
+    assert historico["total_na_pagina"] == 1
+    revisao = historico["itens"][0]
+    assert revisao["revisao"] == 1
+    assert revisao["tipo"] == "criacao"
+    assert revisao["motivo"] is None
+    assert revisao["fator_versao"] == "v2"
+    assert revisao["emissao_kg_co2e"] == "63.900"
+
+
+def test_historico_de_outra_empresa_da_404(como_funcionario, como_outra_empresa, unidade):
+    criado = como_funcionario.post("/v1/consumos", json=_lancamento(unidade)).json()
+    assert (
+        como_outra_empresa.get(f"/v1/consumos/{criado['id']}/revisoes").status_code
+        == 404
+    )
+
+
+def test_historico_de_lancamento_inexistente_da_404(como_funcionario):
+    assert como_funcionario.get("/v1/consumos/nao-existe/revisoes").status_code == 404
