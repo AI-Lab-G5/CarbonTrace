@@ -40,7 +40,7 @@ Este documento consolida o contrato HTTP e as regras de negócio da Jornada 4 (D
 | **Snapshot** | Path `{snapshot_id}` em `/v1/snapshots/{id}`, `/unidades` e `/comparacao` | `{AAAA-MM}_v{NNN}` (ex.: `2026-10_v001`). Permite consultar tanto a versão vigente quanto versões históricas preservadas. |
 | **Região** | `GET /v1/snapshots/{id}/unidades?regiao=SP` + totais pré-agregados em `snapshot.por_regiao` | Sigla da UF em 2 letras maiúsculas (normalizada no servidor via `.strip().upper()`), ou `"--"` para unidades sem região. |
 | **Escopo** | Totais pré-agregados em `snapshot.por_escopo` (`"1"` ou `"2"`) | Escopo 1 (emissões diretas: diesel, gasolina, GLP) e Escopo 2 (eletricidade). O frontend filtra/destaca o recorte a partir de `por_escopo` sem recalcular consumos brutos. |
-| **Unidade** | Linhas em `GET /v1/snapshots/{id}/unidades` e detalhe individual em `GET /v1/unidades/{unidade_id}` | Cada linha traz `unidade_id`, `unidade_nome`, `regiao`, `emissao_kg_co2e`, `fontes_lancadas`, `unidade_ativa`, `posicao`. |
+| **Unidade** | Linhas em `GET /v1/snapshots/{id}/unidades` e detalhe individual em `GET /v1/unidades/{unidade_id}` | Use `unidade_id` na consulta do snapshot. Cada linha traz `unidade_id`, `unidade_nome`, `regiao`, `emissao_kg_co2e`, `fontes_lancadas`, `unidade_ativa`, `posicao`. |
 
 ### Paginação por cursor (padrão 20 / máximo 100)
 
@@ -76,7 +76,7 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
 ### Ranking e mediana (`GET /v1/snapshots/{snapshot_id}/comparacao`)
 
 - **Abrangência:** calculado sobre **todas as unidades elegíveis do snapshot** (nunca apenas sobre a página atual de `/unidades`).
-- **Critério de elegibilidade no CP3:** unidade com `unidade_ativa == true` e `fontes_lancadas > 0`.
+- **Critério de elegibilidade no CP3:** unidade ativa com coleta e sem fonte esperada faltante. Snapshots antigos ou unidades sem configuração de fontes mantêm a regra anterior de unidade ativa com pelo menos uma fonte lançada.
 - **Regras de disponibilidade (`disponivel`):**
   - Requer no mínimo **3 unidades elegíveis** e **mediana > 0**.
   - Quando não atendido, retorna `200` com `disponivel: false` e `motivo` descritivo (não é erro HTTP).
@@ -88,7 +88,6 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
   - Competência sem snapshot gerado (`404` em `GET /v1/agregados` com orientação para gerar via `POST /v1/snapshots`);
   - Unidades sem UF cadastrada marcadas explicitamente com `"regiao": "--"`;
   - Unidades com `fontes_lancadas == 0` (excluídas da elegibilidade de comparação).
-- **Pendência registrada (não declarada pronta no CP3):** o conceito de *fontes esperadas por unidade* (para distinguir coleta parcial de coleta completa por loja) depende de evolução do cadastro de unidades (lacuna L-03 em [rastreabilidade.md](../rastreabilidade.md) e [ADR-010](../arquitetura/decisoes_adrs/0010-snapshots-de-agregados.md)). A aritmética de mediana, ranking e limiar de ±50% já está implementada e testada no servidor.
 
 ---
 

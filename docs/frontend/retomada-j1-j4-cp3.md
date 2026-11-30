@@ -1,5 +1,38 @@
 # Retomada J1–J4 — CP3 (frontend #36)
 
+## Atualização do PR #55
+
+Os commits `ae45a68` e `e7adb0c` integram o filtro por unidade aplicado
+antes da paginação e a completude gravada no snapshot. A interface
+distingue zero lançado de ausência e identifica as fontes faltantes.
+Unidades ativas com fontes configuradas e sem coleta ficam visíveis
+sem posição no ranking. A geração não reescreve snapshots antigos.
+O novo lançamento pede criação atômica e recebe 409 em caso de duplicata.
+O PUT sem o novo parâmetro preserva a compatibilidade.
+
+Foram aprovados 367 testes de backend, 70 testes de frontend, Ruff,
+lint e build. Passaram os dois E2E de produto com API, Firestore e Auth
+Emulator no Docker, usando o frontend compilado no host. J4 conferiu
+filtro por unidade, fonte faltante, totais, região, mês e isolamento.
+O cenário de reinício da API ficou fora da seleção desta rodada.
+
+### Validação pública
+
+- O [preview do PR #55](https://carbontrace-c6fd6--pr55-feat-front-dashboard-15wnrhek.web.app/)
+  declarou o SHA `e1c21b2` e mostrou “Preview indisponível”. O workflow
+  precisa das variáveis `PREVIEW_*`, de uma API e de um projeto Firebase
+  de homologação separados, com Auth e CORS para a origem do preview.
+- [Produção](https://carbontrace-c6fd6.web.app/) e Render declararam
+  `211ab60`. Health e readiness retornaram 200. O preflight aceitou a
+  origem do Hosting e recusou com 400 a origem do preview. O preview
+  deve consultar a API de homologação.
+- Após CI, revisão e publicação das versões correspondentes de API e
+  frontend, executar o fluxo autenticado nas duas URLs com contas de
+  teste autorizadas. Registrar SHA, CORS, filtro, completude e isolamento.
+  A medida pontual de health não comprovou inatividade no Render.
+  Registrar o cold start após inatividade confirmada na
+  [#37](https://github.com/AI-Lab-G5/CarbonTrace/issues/37).
+
 ## Revalidação local antes do PR
 
 O proxy retornou HTTP 502 enquanto o backend não aceitava conexões na porta
