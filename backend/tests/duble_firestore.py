@@ -31,6 +31,7 @@ enxerga o float, e nao uma versao higienizada dele.
 from __future__ import annotations
 
 import copy
+import threading
 import uuid
 from collections.abc import Iterator
 from typing import Any
@@ -74,7 +75,13 @@ class _DocumentRef:
             raise AlreadyExists(f"Documento {self._caminho}/{self.id} ja existe.")
         self._banco.gravar(self._caminho, self.id, dados)
 
-    def get(self) -> _Snapshot:
+    def get(self, transaction: Any = None) -> _Snapshot:
+        """Leitura. Dentro de transacao, le sob o mesmo trinco da escrita.
+
+        O parametro existe para a assinatura bater com a do SDK
+        (`ref.get(transaction=t)`); o isolamento vem do trinco que
+        `executar_transacao` segura do inicio ao fim.
+        """
         return _Snapshot(self.id, self._banco.ler(self._caminho, self.id))
 
     def delete(self) -> None:
@@ -170,11 +177,44 @@ class _Collection(_Query):
         return (None, ref)
 
 
+class _Transacao:
+    """Equivalente de firestore.Transaction: escrita em buffer, tudo ou nada.
+
+    As escritas ficam acumuladas e so sao aplicadas no fim, se a funcao
+    terminar sem excecao. Um `create` que encontre o documento ja
+    existente aborta a transacao inteira -- nenhuma das outras escritas
+    e aplicada --, que e o que o Firestore de verdade faz no commit.
+    """
+
+    def __init__(self) -> None:
+        self._operacoes: list[tuple[str, _DocumentRef, dict[str, Any]]] = []
+
+    def set(self, ref: _DocumentRef, dados: dict[str, Any]) -> None:
+        self._operacoes.append(("set", ref, copy.deepcopy(dados)))
+
+    def create(self, ref: _DocumentRef, dados: dict[str, Any]) -> None:
+        self._operacoes.append(("create", ref, copy.deepcopy(dados)))
+
+    def _aplicar(self, banco: _Banco) -> None:
+        # Confere todos os create antes de gravar qualquer coisa: se um
+        # falhar, nada foi escrito.
+        for tipo, ref, _ in self._operacoes:
+            if tipo == "create" and banco.ler(ref._caminho, ref.id) is not None:
+                raise AlreadyExists(f"Documento {ref._caminho}/{ref.id} ja existe.")
+        for _, ref, dados in self._operacoes:
+            banco.gravar(ref._caminho, ref.id, dados)
+
+
 class _Banco:
     """Armazenamento: caminho da colecao -> id do documento -> dados."""
 
     def __init__(self) -> None:
         self._dados: dict[str, dict[str, dict[str, Any]]] = {}
+        # Trinco das transacoes. Serializa uma transacao inteira -- leitura,
+        # decisao e escrita --, que e a garantia que o Firestore da por
+        # controle otimista com repeticao. Mais simples, mesmo resultado
+        # observavel: duas transacoes nunca se intercalam.
+        self.trinco = threading.RLock()
 
     def colecao(self, caminho: str) -> dict[str, dict[str, Any]]:
         return self._dados.setdefault(caminho, {})
@@ -197,3 +237,15 @@ class ClienteFake:
 
     def collection(self, nome: str) -> _Collection:
         return _Collection(self._banco, nome)
+
+    def executar_transacao(self, funcao):
+        """Roda `funcao(transacao)` de forma atomica.
+
+        `app.db.em_transacao` chama isto quando o cliente e o duble; com o
+        Firestore de verdade, usa o decorador `firestore.transactional`.
+        """
+        with self._banco.trinco:
+            transacao = _Transacao()
+            resultado = funcao(transacao)
+            transacao._aplicar(self._banco)
+            return resultado
