@@ -1,5 +1,52 @@
 # Retomada J1–J4 — CP3 (frontend #36)
 
+## Revalidação local antes do PR
+
+O proxy retornou HTTP 502 enquanto o backend não aceitava conexões na porta
+8000. O seed e a API foram iniciados após o Firebase ficar saudável.
+`GET /readyz` respondeu 200 diretamente e pelo proxy, com Firestore pronto.
+
+Para repetir, na raiz:
+
+```powershell
+docker compose -p carbontrace-front-test -f docker-compose.yml -f compose.frontend-test.yml up -d --build backend
+```
+
+O override usa o Firebase CLI da imagem e desativa o recarregamento
+automático da API no Windows. Para testar o frontend compilado no host,
+execute em terminais separados, a partir da pasta `frontend`:
+
+```powershell
+npm run build
+npm run preview -- --host 127.0.0.1 --port 3002 --strictPort
+```
+
+```powershell
+curl.exe -f http://127.0.0.1:3002/api/readyz
+$env:CARBONTRACE_E2E_URL = 'http://127.0.0.1:3002'
+npx playwright test --config playwright.config.ts
+```
+
+O último cenário da suíte interrompe a API do projeto `carbontrace-front-test`
+e a religa sem reiniciar o seed. O comando abaixo testa J4 na API do Docker:
+
+```powershell
+docker compose -p carbontrace-front-test -f docker-compose.yml -f compose.frontend-test.yml exec -T backend python scripts/validar_j4_emulador.py
+```
+
+O script passou com 100/100/200, total 400, regiões 200/200 e mediana 100.
+Confirmou também paginação, limite máximo, filtro regional, meses distintos,
+isolamento, reenvio, histórico de snapshots e fronteiras de comparação.
+
+O Playwright aprovou J1–J3 com login no Auth Emulator, gravação e recarga,
+autoria, fator original e isolamento. J4 também passou no navegador com
+três unidades em duas UFs e dois meses, filtro regional, totais, mediana e
+isolamento. As capturas locais ficam em `frontend/test-results`.
+O terceiro cenário também aprovou a mensagem de indisponibilidade e a
+recuperação após religar a API. Resultado final: 3 testes E2E aprovados.
+Uma conferência direta de J1–J3 na API confirmou conflito 409, PATCH,
+validação 422, desativação e preservação do histórico.
+
 ## Atualização de 30/11/2026
 
 Branch `feat/front-dashboard-j1-j4-cp3` sincronizada com `origin/dev` em
