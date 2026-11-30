@@ -4,14 +4,16 @@ Jornadas 2 e 3: registrar consumo validado e calcular a emissao com o
 fator versionado da competencia.
 """
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from google.api_core.exceptions import AlreadyExists
 
 from app.auth import Identidade, funcionario_atual
-from app.db import colecao_do_tenant
+from app.db import colecao_do_tenant, em_transacao
 from app.dominio.calculo import calcular, recalcular
 from app.dominio.erros import ErroDeDominio
+from app.dominio.revisoes import ATIVO, PRIMEIRA_REVISAO
 from app.models import Consumo, ConsumoEntrada, Pagina
-from app.services.autoria import marcar_atualizacao
+from app.services.autoria import marcar_atualizacao, marcar_criacao
 from app.services.fatores import fator_da_versao, fator_para
 from app.services.idempotencia import (
     CABECALHO,
@@ -27,6 +29,8 @@ from app.services.paginacao import LIMITE_MAXIMO, LIMITE_PADRAO, fatiar
 from app.services.persistencia import (
     consumo_de_documento,
     documento_de_consumo,
+    documento_de_revisao,
+    id_da_revisao,
     resultado_de_consumo,
 )
 
@@ -128,7 +132,124 @@ def obter(
     return consumo_de_documento(doc.id, doc.to_dict())
 
 
-@router.put("", response_model=Consumo)
+@router.post(
+    "",
+    response_model=Consumo,
+    status_code=201,
+    responses={409: {"description": "Ja existe lancamento para unidade/competencia/fonte"}},
+    summary="Cria um lancamento (revisao 1)",
+    description=(
+        "Cria a revisao 1, com status `ativo`. Se ja existe lancamento "
+        "para a mesma unidade, competencia e fonte -- ativo ou "
+        "cancelado --, devolve 409: para mudar um lancamento existente, "
+        "use /corrigir. Um cancelado mantem a chave reservada."
+    ),
+)
+def criar(
+    entrada: ConsumoEntrada,
+    resposta: Response,
+    identidade: Identidade = Depends(funcionario_atual),
+    idempotency_key: str | None = Header(default=None, alias=CABECALHO),
+) -> Consumo:
+    corpo = entrada.model_dump(mode="json")
+    doc_id = _chave_natural(entrada)
+
+    chave = validar_chave(idempotency_key)
+    if chave:
+        anterior = buscar_idempotente(
+            identidade.tenant_id,
+            uid=identidade.uid,
+            operacao="criar_consumo",
+            recurso=doc_id,
+            chave=chave,
+            payload=corpo,
+        )
+        if anterior:
+            resposta.status_code = anterior["status_code"]
+            return Consumo(**anterior["resposta"])
+
+    unidade = (
+        colecao_do_tenant(identidade.tenant_id, "unidades")
+        .document(entrada.unidade_id)
+        .get()
+    )
+    if not unidade.exists:
+        raise HTTPException(status_code=404, detail="Unidade nao encontrada.")
+
+    _conferir_que_aceita_lancamento(unidade.to_dict(), entrada.fonte_id)
+
+    try:
+        fator = fator_para(entrada.fonte_id, entrada.competencia)
+        resultado = calcular(entrada.quantidade, entrada.unidade_medida, fator)
+    except ErroDeDominio as erro:
+        raise _erro_422(erro) from erro
+
+    dados = marcar_criacao(documento_de_consumo(entrada, resultado), identidade.uid)
+    dados["status"] = ATIVO
+    dados["revisao_atual"] = PRIMEIRA_REVISAO
+
+    revisao = documento_de_revisao(
+        dados,
+        numero=PRIMEIRA_REVISAO,
+        tipo="criacao",
+        status=ATIVO,
+        motivo=None,
+        uid=identidade.uid,
+        instante=dados["criado_em"],
+    )
+
+    ref = colecao_do_tenant(identidade.tenant_id, "consumos").document(doc_id)
+
+    def gravar(transacao):
+        # create, e nao set: a chave natural ja existir -- mesmo que o
+        # lancamento esteja cancelado -- tem de falhar. E essa falha que
+        # vira o 409, sem janela entre "conferir se existe" e "gravar".
+        transacao.create(ref, dados)
+        transacao.set(
+            ref.collection("revisoes").document(id_da_revisao(PRIMEIRA_REVISAO)),
+            revisao,
+        )
+
+    try:
+        em_transacao(gravar)
+    except AlreadyExists as erro:
+        existente = ref.get().to_dict() or {}
+        situacao = (
+            " Ele esta cancelado, e a combinacao continua reservada."
+            if existente.get("status") == "cancelado"
+            else " Para mudar o valor, use POST /v1/consumos/{id}/corrigir."
+        )
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Ja existe lancamento desta unidade para esta fonte nesta "
+                f"competencia (id '{doc_id}').{situacao}"
+            ),
+        ) from erro
+
+    criado = consumo_de_documento(doc_id, dados)
+
+    if chave:
+        guardar_idempotente(
+            identidade.tenant_id,
+            uid=identidade.uid,
+            operacao="criar_consumo",
+            recurso=doc_id,
+            chave=chave,
+            payload=corpo,
+            resposta=criado.model_dump(mode="json"),
+            status_code=201,
+        )
+
+    return criado
+
+
+@router.put(
+    "",
+    response_model=Consumo,
+    deprecated=True,
+    summary="[Obsoleto] Grava ou sobrescreve um lancamento",
+)
 def registrar(
     entrada: ConsumoEntrada,
     identidade: Identidade = Depends(funcionario_atual),

@@ -23,6 +23,8 @@ Escopo = Literal["1", "2"]
 FonteAprovada = Literal["eletricidade", "diesel", "gasolina", "glp"]
 FONTES_APROVADAS = ("eletricidade", "diesel", "gasolina", "glp")
 StatusFator = Literal["preliminar", "vigente", "substituido"]
+StatusLancamento = Literal["ativo", "cancelado"]
+TipoRevisao = Literal["criacao", "correcao", "cancelamento"]
 
 
 def _decimal_de_texto(valor: object) -> object:
@@ -267,6 +269,37 @@ class Consumo(Autoria):
     fator_valor: Decimal
     emissao_kg_co2e: Decimal
     escopo: Escopo
+    # Default para lancamentos gravados antes das revisoes existirem:
+    # eles sao, por definicao, a primeira e unica versao, e ativos.
+    status: StatusLancamento = "ativo"
+    revisao_atual: int = Field(
+        default=1,
+        description="Numero da revisao vigente. Mande-o como revisao_base ao alterar.",
+    )
+
+
+class Revisao(BaseModel):
+    """Uma versao imutavel de um lancamento.
+
+    Guarda o lancamento inteiro como estava naquela revisao -- numeros,
+    fator, versao do fator --, e nao so o que mudou. E o que permite
+    recalcular uma revisao antiga sem reconstruir nada.
+    """
+
+    revisao: int
+    tipo: TipoRevisao
+    status: StatusLancamento
+    motivo: str | None = None
+    quantidade_informada: Decimal
+    unidade_informada: str
+    quantidade_convertida: Decimal
+    unidade_base: str
+    fator_versao: str
+    fator_valor: Decimal
+    emissao_kg_co2e: Decimal
+    escopo: Escopo
+    registrado_por_uid: str
+    registrado_em: str = Field(description="ISO 8601 UTC")
 
 
 class Fator(BaseModel):
