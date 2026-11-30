@@ -63,7 +63,7 @@ function AppContent() {
   const {user,phase} = session;
   const isHome = location.pathname === '/';
   const requested = (location.state as { from?: string } | null)?.from;
-  const destination = ['/consumos', '/dashboard'].includes(requested || '') ? requested! : '/unidades';
+  const destination = requested === '/consumos' || requested === '/dashboard' ? requested : '/unidades';
   const protectedContent = phase === 'authorized' && user
     ? <Jornadas key={user.uid} user={user} expired={expired}/>
     : <Navigate to={phase === 'pending' ? '/acesso' : '/entrar'} replace state={{ from: location.pathname }} />;
@@ -99,7 +99,7 @@ function AppContent() {
         <Route element={protectedContent}>
           <Route path="/unidades" element={<UnidadesPage/>}/>
           <Route path="/consumos" element={<ConsumosPage/>}/>
-          <Route path="/dashboard" element={<DashboardPage/>}/>
+          <Route path="/dashboard" element={user ? <DashboardPage key={user.uid} user={user} expired={expired}/> : null}/>
         </Route>
       </Route>
       <Route path="*" element={<section className="wrap card route-enter"><h1>Página não encontrada</h1><p>Este endereço não está disponível no CarbonTrace.</p><Link className="btn" to="/">Voltar ao início</Link></section>}/>

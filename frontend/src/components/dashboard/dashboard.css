@@ -11,3 +11,5 @@
 .dashboard-ranking li > span { display: block; margin-top: .5rem; font-variant-numeric: tabular-nums; }
 .dashboard-ranking p { color: var(--muted); }
 .dashboard-status-icon { vertical-align: middle; margin-right: .5rem; flex-shrink: 0; }
+
+.snapshot-units { list-style: none; padding: 0; }
