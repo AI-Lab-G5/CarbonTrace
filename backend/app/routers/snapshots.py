@@ -80,6 +80,10 @@ def _snapshot_de(doc_id: str, dados: dict) -> Snapshot:
             }
             for e in dados.get("por_escopo", [])
         ],
+        # Campos do CP4; snapshot anterior sai com os padroes.
+        empresa_nome=(dados.get("empresa") or {}).get("nome"),
+        versoes_de_fator=dados.get("versoes_de_fator") or [],
+        tem_fator_preliminar=dados.get("tem_fator_preliminar", False),
     )
 
 

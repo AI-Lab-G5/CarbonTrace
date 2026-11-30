@@ -458,6 +458,18 @@ class Snapshot(SnapshotResumo):
 
     por_regiao: list[TotalRegiaoSaida]
     por_escopo: list[TotalEscopoSaida]
+    empresa_nome: str | None = None
+    versoes_de_fator: list[str] = Field(
+        default_factory=list,
+        description="Versoes de fator usadas pelos lancamentos que contam",
+    )
+    tem_fator_preliminar: bool = Field(
+        default=False,
+        description=(
+            "Algum lancamento que conta usa fator ainda preliminar: o total "
+            "pode mudar quando a versao definitiva for publicada."
+        ),
+    )
 
 
 class GeracaoSnapshot(BaseModel):

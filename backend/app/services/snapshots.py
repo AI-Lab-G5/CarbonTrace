@@ -35,6 +35,10 @@ from app.services.autoria import agora
 
 COLECAO = "snapshots"
 SUBCOLECAO_UNIDADES = "unidades"
+SUBCOLECAO_ITENS = "itens"
+
+# Status de fator que obriga aviso no dashboard e nos relatorios.
+FATOR_PRELIMINAR = "preliminar"
 
 
 def id_do_snapshot(competencia: str, versao: int) -> str:
@@ -46,7 +50,7 @@ def id_do_snapshot(competencia: str, versao: int) -> str:
     return f"{competencia}_v{versao:03d}"
 
 
-def impressao_digital(agregado: Agregado) -> str:
+def impressao_digital(agregado: Agregado, itens: list[dict] = ()) -> str:
     """Resume o conteudo do agregado em 16 hex.
 
     Cobre o que define o snapshot: total, cada unidade (com a situacao
@@ -58,8 +62,16 @@ def impressao_digital(agregado: Agregado) -> str:
     sem mudar nenhum numero: declarar uma fonte esperada nova torna uma
     loja "parcial" e a tira da mediana. Sem isso, gerar de novo
     devolveria o snapshot antigo com a comparacao antiga.
+
+    Os itens entram por (lancamento, revisao, status): uma correcao que
+    nao muda o total -- trocar 1 MWh por 1000 kWh, por exemplo -- ainda
+    assim muda o que a exportacao mostra, e tem de virar versao nova.
     """
     partes = [f"total={como_texto(agregado.total_kg_co2e)}"]
+    partes += [
+        f"i:{i['consumo_id']}:{i['revisao']}:{i['status']}"
+        for i in sorted(itens, key=lambda i: i["consumo_id"])
+    ]
     partes += [
         f"u:{u.unidade_id}={como_texto(u.emissao_kg_co2e)}:{u.fontes_lancadas}"
         f":{u.codigo or ''}:{int(u.unidade_ativa)}:{','.join(u.pendencias)}"
@@ -88,9 +100,45 @@ def _cadastro_de(doc_id: str, dados: dict) -> CadastroUnidade:
     )
 
 
+def _item_de(doc_id: str, dados: dict, ficha: CadastroUnidade | None) -> dict:
+    """Um lancamento como estava no momento da geracao.
+
+    E o que a exportacao (J5) le: tudo o que e preciso para refazer a
+    conta de cabeca -- quantidade, conversao, fator, versao -- sem
+    voltar ao lancamento, que pode ter sido corrigido depois.
+    """
+    from app.services.fatores import buscar_fator
+
+    fator = buscar_fator(dados["fator_versao"], dados["fonte_id"])
+    return {
+        "consumo_id": doc_id,
+        "unidade_id": dados["unidade_id"],
+        "codigo": ficha.codigo if ficha else None,
+        "unidade_nome": ficha.nome if ficha else dados["unidade_id"],
+        "regiao": ficha.regiao if ficha else regiao_da_uf(None),
+        "fonte_id": dados["fonte_id"],
+        "escopo": dados["escopo"],
+        "revisao": dados.get("revisao_atual") or 1,
+        "status": dados.get("status") or ATIVO,
+        "quantidade_informada": dados["quantidade_informada"],
+        "unidade_informada": dados["unidade_informada"],
+        "quantidade_convertida": dados["quantidade_convertida"],
+        "unidade_base": dados["unidade_base"],
+        "fator_versao": dados["fator_versao"],
+        "fator_valor": dados["fator_valor"],
+        "fator_status": fator.status if fator else None,
+        "fator_referencia": fator.fonte_referencia if fator else None,
+        "emissao_kg_co2e": dados["emissao_kg_co2e"],
+        "criado_por_uid": dados.get("criado_por_uid"),
+        "criado_em": dados.get("criado_em"),
+        "atualizado_por_uid": dados.get("atualizado_por_uid"),
+        "atualizado_em": dados.get("atualizado_em"),
+    }
+
+
 def ler_competencia(
     tenant_id: str, competencia: str
-) -> tuple[list[Lancamento], list[CadastroUnidade]]:
+) -> tuple[list[Lancamento], list[CadastroUnidade], list[dict]]:
     """Le os consumos do mes e o cadastro das unidades.
 
     Esta e a leitura cara, e por isso acontece aqui -- uma vez, na
@@ -111,9 +159,11 @@ def ler_competencia(
     )
 
     lancamentos = []
+    itens = []
     for doc in consumos:
         dados = doc.to_dict()
         ficha = cadastro.get(dados["unidade_id"])
+        itens.append(_item_de(doc.id, dados, ficha))
         lancamentos.append(
             Lancamento(
                 unidade_id=dados["unidade_id"],
@@ -130,12 +180,7 @@ def ler_competencia(
                 codigo=ficha.codigo if ficha else None,
             )
         )
-    return lancamentos, list(cadastro.values())
-
-
-def lancamentos_da_competencia(tenant_id: str, competencia: str) -> list[Lancamento]:
-    """So os lancamentos; mantido para quem nao precisa do cadastro."""
-    return ler_competencia(tenant_id, competencia)[0]
+    return lancamentos, list(cadastro.values()), itens
 
 
 def ultimo_snapshot(tenant_id: str, competencia: str):
@@ -158,18 +203,27 @@ def ultimo_snapshot(tenant_id: str, competencia: str):
     return ultimo.id, ultimo.to_dict()
 
 
+def _empresa(tenant_id: str) -> dict:
+    """Codigo e nome da empresa, congelados no snapshot para os relatorios."""
+    from app.services.empresas import buscar
+
+    dados = buscar(tenant_id) or {}
+    return {"codigo": tenant_id, "nome": dados.get("nome")}
+
+
 def gravar(
     tenant_id: str,
     agregado: Agregado,
     *,
     uid: str,
+    itens: list[dict] = (),
 ) -> tuple[str, dict, bool]:
     """Grava uma versao nova, ou devolve a existente se nada mudou.
 
     Retorna (id, documento, criado). `criado=False` significa reenvio
     sem mudanca: a resposta e 200 e nenhuma versao nasceu.
     """
-    impressao = impressao_digital(agregado)
+    impressao = impressao_digital(agregado, itens)
     id_anterior, anterior = ultimo_snapshot(tenant_id, agregado.competencia)
 
     if anterior is not None and anterior.get("impressao_digital") == impressao:
@@ -186,6 +240,15 @@ def gravar(
         "impressao_digital": impressao,
         "total_kg_co2e": como_texto(agregado.total_kg_co2e),
         "unidades_no_total": len(agregado.por_unidade),
+        "empresa": _empresa(tenant_id),
+        # So dos itens que contam: um cancelado com fator preliminar nao
+        # torna preliminar um numero que nao o usa.
+        "versoes_de_fator": sorted(
+            {i["fator_versao"] for i in itens if i["status"] == ATIVO}
+        ),
+        "tem_fator_preliminar": any(
+            i["fator_status"] == FATOR_PRELIMINAR for i in itens if i["status"] == ATIVO
+        ),
         "por_regiao": [
             {
                 "regiao": r.regiao,
@@ -231,12 +294,19 @@ def gravar(
             }
         )
 
+    # Itens: cada lancamento como estava, para a exportacao sair do
+    # snapshot e nao do dado vivo. Cancelados entram, marcados: o
+    # auditor ve o que deixou de contar; os totais ja os excluiram.
+    detalhes = colecao.document(snapshot_id).collection(SUBCOLECAO_ITENS)
+    for item in itens:
+        detalhes.document(item["consumo_id"]).set(item)
+
     return snapshot_id, documento, True
 
 
 def gerar(tenant_id: str, competencia: str, *, uid: str):
     """Le, agrega e grava. O caminho completo da geracao."""
-    lancamentos, cadastro = ler_competencia(tenant_id, competencia)
+    lancamentos, cadastro, itens = ler_competencia(tenant_id, competencia)
     agregado = agregar(lancamentos, competencia, cadastro)
-    return gravar(tenant_id, agregado, uid=uid)
+    return gravar(tenant_id, agregado, uid=uid, itens=itens)
 
