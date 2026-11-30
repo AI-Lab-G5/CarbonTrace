@@ -656,3 +656,26 @@ def test_unidade_desativada_fica_no_total_mas_fora_da_mediana(como_funcionario, 
     comp = como_funcionario.get(f"/v1/snapshots/{snap['id']}/comparacao").json()
     assert comp["elegiveis"] == 2
     assert rede["c"] not in {linha["unidade_id"] for linha in comp["linhas"]}
+
+
+def test_paginas_de_unidades_seguem_o_ranking(como_funcionario):
+    """Pagina 1 e o topo do ranking. Seis lojas com emissoes distintas e
+    ids aleatorios: se a pagina seguisse o id, a chance de sair na ordem
+    certa por acaso seria de 1 em 720."""
+    for indice in range(6):
+        unidade = _criar_unidade(como_funcionario, f"Loja {indice}", "SP")
+        _lancar(como_funcionario, unidade, "2026-01", str(1000 + 100 * indice))
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+
+    posicoes, cursor = [], None
+    while True:
+        url = f"/v1/snapshots/{snap['id']}/unidades?limite=2"
+        pagina = como_funcionario.get(url + (f"&cursor={cursor}" if cursor else "")).json()
+        posicoes += [u["posicao"] for u in pagina["itens"]]
+        cursor = pagina["proximo_cursor"]
+        if not cursor:
+            break
+
+    assert posicoes == [1, 2, 3, 4, 5, 6]

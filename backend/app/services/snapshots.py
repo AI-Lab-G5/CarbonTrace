@@ -41,6 +41,11 @@ SUBCOLECAO_ITENS = "itens"
 FATOR_PRELIMINAR = "preliminar"
 
 
+def id_da_linha(posicao: int) -> str:
+    """Id da linha por unidade: a posicao, com zeros para ordenar como texto."""
+    return f"{posicao:04d}"
+
+
 def id_do_snapshot(competencia: str, versao: int) -> str:
     """Identificador legivel e ordenavel.
 
@@ -287,11 +292,13 @@ def gravar(
     # mantem o documento do snapshot pequeno e barato de ler.
     linhas = colecao.document(snapshot_id).collection(SUBCOLECAO_UNIDADES)
 
-    # Posicao gravada junto de cada linha: a ordem do ranking nao pode
-    # depender de quem leu nem de como paginou. `por_unidade` ja vem
-    # ordenada do dominio.
+    # Posicao gravada junto de cada linha, e tambem como id do documento:
+    # a paginacao por cursor ordena pelo id, e com id = posicao a primeira
+    # pagina e o topo do ranking. Com o id da unidade (como ate o CP3), a
+    # pagina 1 de uma rede de 30 lojas trazia 20 lojas em ordem de id, e
+    # nao as 20 maiores. `por_unidade` ja vem ordenada do dominio.
     for posicao, u in enumerate(agregado.por_unidade, start=1):
-        linhas.document(u.unidade_id).set(
+        linhas.document(id_da_linha(posicao)).set(
             {
                 "unidade_id": u.unidade_id,
                 "codigo": u.codigo,
