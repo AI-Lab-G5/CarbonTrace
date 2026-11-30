@@ -318,6 +318,51 @@ def obter_comparacao(
     )
 
 
+# --------------------------------------------------------------------
+# Exportacao (J5) -- sai do snapshot, nunca do dado vivo
+# --------------------------------------------------------------------
+
+
+def _relatorio(tenant_id: str, snapshot_id: str):
+    from app.services.exportacao import carregar
+
+    relatorio = carregar(tenant_id, snapshot_id)
+    if relatorio is None:
+        raise HTTPException(status_code=404, detail="Snapshot nao encontrado.")
+    return relatorio
+
+
+def _anexo(nome: str) -> dict:
+    return {"Content-Disposition": f'attachment; filename="{nome}"'}
+
+
+@router.get(
+    "/snapshots/{snapshot_id}/exportar.csv",
+    summary="Exporta o snapshot em CSV",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {}}}},
+    description=(
+        "Uma tabela so, com a coluna `secao` (snapshot, regiao, escopo, "
+        "unidade, item). Virgula, ponto decimal, UTF-8. Sai do snapshot "
+        "gravado: exportar de novo da o mesmo arquivo, a menos de "
+        "`exportado_em`."
+    ),
+)
+def exportar_csv(
+    snapshot_id: str,
+    identidade: Identidade = Depends(funcionario_atual),
+) -> Response:
+    from app.services.autoria import agora
+    from app.services.exportacao import gerar_csv, nome_do_arquivo
+
+    relatorio = _relatorio(identidade.tenant_id, snapshot_id)
+    return Response(
+        content=gerar_csv(relatorio, exportado_em=agora()),
+        media_type="text/csv; charset=utf-8",
+        headers=_anexo(nome_do_arquivo(relatorio, "csv")),
+    )
+
+
 @router.get(
     "/agregados",
     response_model=Snapshot,
