@@ -60,6 +60,8 @@ def _snapshot_de(doc_id: str, dados: dict) -> Snapshot:
         impressao_digital=dados["impressao_digital"],
         total_kg_co2e=para_decimal(dados["total_kg_co2e"], campo="total_kg_co2e"),
         unidades_no_total=dados["unidades_no_total"],
+        unidades_pendentes=dados.get("unidades_pendentes"),
+        regioes_disponiveis=dados.get("regioes_disponiveis"),
         por_regiao=[
             {
                 "regiao": r["regiao"],
@@ -105,6 +107,8 @@ def _linha_de(dados: dict) -> LinhaUnidade:
         fontes_lancadas=dados["fontes_lancadas"],
         unidade_ativa=dados["unidade_ativa"],
         posicao=dados["posicao"],
+        fontes_esperadas=dados.get("fontes_esperadas"),
+        fontes_faltantes=dados.get("fontes_faltantes"),
     )
 
 
@@ -190,6 +194,7 @@ def obter_snapshot(
 def listar_unidades(
     snapshot_id: str,
     regiao: str | None = Query(default=None, description="Filtra por UF"),
+    unidade_id: str | None = Query(default=None, min_length=1, description="ID exato no snapshot"),
     limite: int = Query(default=LIMITE_PADRAO, ge=1, le=LIMITE_MAXIMO),
     cursor: str | None = Query(default=None),
     identidade: Identidade = Depends(funcionario_atual),
@@ -205,6 +210,8 @@ def listar_unidades(
     )
     consulta = colecao
     regiao_limpa = regiao.strip().upper() if regiao else ""
+    if unidade_id is not None:
+        consulta = consulta.where(filter=FieldFilter("unidade_id", "==", unidade_id))
     if regiao_limpa:
         consulta = consulta.where(filter=FieldFilter("regiao", "==", regiao_limpa))
 
@@ -224,7 +231,7 @@ def listar_unidades(
     response_model=ComparacaoSaida,
     summary="Ranking e desvio contra a mediana (CA-06)",
     description=(
-        "Elegivel: unidade ativa com pelo menos uma fonte lancada. "
+        "Elegivel: unidade ativa com coleta e sem fonte esperada faltante. "
         "Alerta so quando o desvio absoluto passa de 50%, com no minimo "
         "3 elegiveis e mediana positiva; exatamente +/-50% nao alerta. "
         "Fora disso, `disponivel: false` com o motivo."
@@ -243,14 +250,12 @@ def obter_comparacao(
         .stream()
     )
 
-    # Elegibilidade: ativa e com coleta no mes. A terceira condicao do
-    # CA-06 -- "tem fonte esperada" -- precisa de um campo de fonte
-    # esperada por unidade, que o cadastro ainda nao tem (#34). Esta
-    # limitacao esta registrada no ADR-010 para nao passar por pronta.
+    # Versões antigas não têm dados de completude. Preserva-se a
+    # elegibilidade anterior nesses casos e nas lojas sem configuração.
     elegiveis = []
     for doc in linhas:
         d = doc.to_dict()
-        if d["unidade_ativa"] and d["fontes_lancadas"] > 0:
+        if d["unidade_ativa"] and d["fontes_lancadas"] > 0 and not d.get("fontes_faltantes"):
             elegiveis.append(
                 TotalUnidade(
                     unidade_id=d["unidade_id"],

@@ -25,6 +25,7 @@ auditavel e atende "preservar snapshots anteriores" do CA-04.
 from __future__ import annotations
 
 import hashlib
+import json
 
 from app.db import colecao_do_tenant
 from app.dominio.agregacao import Agregado, Lancamento, agregar
@@ -44,30 +45,9 @@ def id_do_snapshot(competencia: str, versao: int) -> str:
     return f"{competencia}_v{versao:03d}"
 
 
-def impressao_digital(agregado: Agregado) -> str:
-    """Resume o conteudo do agregado em 16 hex.
-
-    Cobre o que define o snapshot: total, cada unidade e cada regiao.
-    Dois agregados com a mesma impressao sao o mesmo numero publicado --
-    e e isso que permite recusar uma versao nova sem conteudo novo.
-    """
-    partes = [f"total={como_texto(agregado.total_kg_co2e)}"]
-    partes += [
-        f"u:{u.unidade_id}={como_texto(u.emissao_kg_co2e)}:{u.fontes_lancadas}"
-        for u in agregado.por_unidade
-    ]
-    partes += [
-        f"r:{r.regiao}={como_texto(r.emissao_kg_co2e)}" for r in agregado.por_regiao
-    ]
-    partes += [
-        f"e:{e.escopo}={como_texto(e.emissao_kg_co2e)}" for e in agregado.por_escopo
-    ]
-    return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()[:16]
-
-
 def lancamentos_da_competencia(
     tenant_id: str, competencia: str
-) -> list[Lancamento]:
+) -> tuple[list[Lancamento], dict]:
     """Le os consumos do mes e junta com o cadastro das unidades.
 
     Esta e a leitura cara, e por isso acontece aqui -- uma vez, na
@@ -108,7 +88,7 @@ def lancamentos_da_competencia(
                 ),
             )
         )
-    return lancamentos
+    return lancamentos, unidades
 
 
 def ultimo_snapshot(tenant_id: str, competencia: str):
@@ -136,13 +116,19 @@ def gravar(
     agregado: Agregado,
     *,
     uid: str,
+    linhas_snapshot: dict[str, dict],
 ) -> tuple[str, dict, bool]:
     """Grava uma versao nova, ou devolve a existente se nada mudou.
 
     Retorna (id, documento, criado). `criado=False` significa reenvio
     sem mudanca: a resposta e 200 e nenhuma versao nasceu.
     """
-    impressao = impressao_digital(agregado)
+    conteudo = json.dumps(
+        {"linhas": linhas_snapshot, "escopos": [
+            (e.escopo, como_texto(e.emissao_kg_co2e)) for e in agregado.por_escopo
+        ]}, sort_keys=True, separators=(",", ":")
+    )
+    impressao = hashlib.sha256(conteudo.encode()).hexdigest()[:16]
     id_anterior, anterior = ultimo_snapshot(tenant_id, agregado.competencia)
 
     if anterior is not None and anterior.get("impressao_digital") == impressao:
@@ -159,6 +145,10 @@ def gravar(
         "impressao_digital": impressao,
         "total_kg_co2e": como_texto(agregado.total_kg_co2e),
         "unidades_no_total": len(agregado.por_unidade),
+        "unidades_pendentes": sum(
+            bool(row["fontes_faltantes"]) for row in linhas_snapshot.values()
+        ),
+        "regioes_disponiveis": sorted({row["regiao"] for row in linhas_snapshot.values()}),
         "por_regiao": [
             {
                 "regiao": r.regiao,
@@ -181,28 +171,49 @@ def gravar(
     # mantem o documento do snapshot pequeno e barato de ler.
     linhas = colecao.document(snapshot_id).collection(SUBCOLECAO_UNIDADES)
 
-    # Posicao gravada junto de cada linha: a ordem do ranking nao pode
-    # depender de quem leu nem de como paginou. `por_unidade` ja vem
-    # ordenada do dominio.
-    for posicao, u in enumerate(agregado.por_unidade, start=1):
-        linhas.document(u.unidade_id).set(
-            {
-                "unidade_id": u.unidade_id,
-                "unidade_nome": u.unidade_nome,
-                "regiao": u.regiao,
-                "emissao_kg_co2e": como_texto(u.emissao_kg_co2e),
-                "fontes_lancadas": u.fontes_lancadas,
-                "unidade_ativa": u.unidade_ativa,
-                "posicao": posicao,
-            }
-        )
+    for unidade_id, linha in linhas_snapshot.items():
+        linhas.document(unidade_id).set(linha)
 
     return snapshot_id, documento, True
 
 
 def gerar(tenant_id: str, competencia: str, *, uid: str):
-    """Le, agrega e grava. O caminho completo da geracao."""
-    lancamentos = lancamentos_da_competencia(tenant_id, competencia)
+    """Congela as fontes configuradas e observadas na versão publicada."""
+    lancamentos, unidades = lancamentos_da_competencia(tenant_id, competencia)
     agregado = agregar(lancamentos, competencia)
-    return gravar(tenant_id, agregado, uid=uid)
+    observadas: dict[str, set[str]] = {}
+    for lancamento in lancamentos:
+        observadas.setdefault(lancamento.unidade_id, set()).add(lancamento.fonte_id)
 
+    linhas = {
+        u.unidade_id: {
+            "unidade_id": u.unidade_id,
+            "unidade_nome": u.unidade_nome,
+            "regiao": u.regiao,
+            "emissao_kg_co2e": como_texto(u.emissao_kg_co2e),
+            "fontes_lancadas": u.fontes_lancadas,
+            "unidade_ativa": u.unidade_ativa,
+            "posicao": posicao,
+        }
+        for posicao, u in enumerate(agregado.por_unidade, start=1)
+    }
+    for unidade_id in linhas.keys() | unidades.keys():
+        cadastro = unidades.get(unidade_id, {})
+        esperadas = sorted(set(cadastro.get("fontes_esperadas") or []))
+        ativa = cadastro.get("ativa") is not False
+        coletadas = observadas.get(unidade_id, set())
+        if unidade_id not in linhas and (not ativa or not esperadas):
+            continue
+        linha = linhas.setdefault(unidade_id, {
+            "unidade_id": unidade_id,
+            "unidade_nome": cadastro.get("nome") or unidade_id,
+            "regiao": (cadastro.get("uf") or "").strip().upper() or "--",
+            "emissao_kg_co2e": "0",
+            "fontes_lancadas": 0,
+            "unidade_ativa": ativa,
+            "posicao": None,
+        })
+        linha["fontes_esperadas"] = esperadas
+        linha["fontes_faltantes"] = sorted(set(esperadas) - coletadas) if ativa else []
+
+    return gravar(tenant_id, agregado, uid=uid, linhas_snapshot=linhas)

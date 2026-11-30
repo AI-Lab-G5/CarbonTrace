@@ -97,3 +97,23 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
 - Implementação: [backend/app/routers/snapshots.py](../../backend/app/routers/snapshots.py), [backend/app/services/snapshots.py](../../backend/app/services/snapshots.py), [backend/app/dominio/agregacao.py](../../backend/app/dominio/agregacao.py).
 - Testes automatizados: [backend/tests/test_api_snapshots.py](../../backend/tests/test_api_snapshots.py), [backend/tests/test_dominio_agregacao.py](../../backend/tests/test_dominio_agregacao.py).
 - Contrato OpenAPI sincronizado e validado pelo CI (`lint`): [docs/api/openapi.yaml](openapi.yaml).
+
+## Extensões de completude e filtro por unidade
+
+`GET /v1/snapshots/{id}/unidades` aceita `unidade_id` exato em conjunto
+com `regiao`. O filtro é aplicado antes da paginação. Os totais e a
+mediana continuam representando o snapshot inteiro.
+
+Snapshots novos preservam `fontes_esperadas` do cadastro no momento da
+geração e `fontes_faltantes` por unidade ativa. Uma coleta registrada
+com valor zero conta como coleta. Unidades ativas com fontes esperadas
+e sem lançamento também aparecem, sem posição no ranking, e não
+alteram os totais. `unidades_pendentes` resume as unidades com faltas
+e `regioes_disponiveis` inclui UFs com pendências mesmo sem totais.
+Os campos novos ficam nulos em snapshots antigos que não os registraram.
+Alterar a configuração pode gerar outra versão para a mesma competência.
+
+`PUT /v1/consumos?somente_criar=true` retorna 409 se já tiver um
+lançamento na mesma unidade, fonte e competência. A criação usa a
+precondição de inexistência do documento no Firestore. O modo padrão
+do endpoint continua compatível com as integrações existentes.
