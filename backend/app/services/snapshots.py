@@ -27,8 +27,10 @@ from __future__ import annotations
 import hashlib
 
 from app.db import colecao_do_tenant
-from app.dominio.agregacao import Agregado, Lancamento, agregar
+from app.dominio.agregacao import Agregado, CadastroUnidade, Lancamento, agregar
 from app.dominio.numeros import como_texto, para_decimal
+from app.dominio.regioes import regiao_da_uf
+from app.dominio.revisoes import ATIVO
 from app.services.autoria import agora
 
 COLECAO = "snapshots"
@@ -47,13 +49,20 @@ def id_do_snapshot(competencia: str, versao: int) -> str:
 def impressao_digital(agregado: Agregado) -> str:
     """Resume o conteudo do agregado em 16 hex.
 
-    Cobre o que define o snapshot: total, cada unidade e cada regiao.
-    Dois agregados com a mesma impressao sao o mesmo numero publicado --
-    e e isso que permite recusar uma versao nova sem conteudo novo.
+    Cobre o que define o snapshot: total, cada unidade (com a situacao
+    da coleta), cada regiao e cada escopo. Dois agregados com a mesma
+    impressao sao o mesmo numero publicado -- e e isso que permite
+    recusar uma versao nova sem conteudo novo.
+
+    A situacao da coleta entra porque muda o que o snapshot diz mesmo
+    sem mudar nenhum numero: declarar uma fonte esperada nova torna uma
+    loja "parcial" e a tira da mediana. Sem isso, gerar de novo
+    devolveria o snapshot antigo com a comparacao antiga.
     """
     partes = [f"total={como_texto(agregado.total_kg_co2e)}"]
     partes += [
         f"u:{u.unidade_id}={como_texto(u.emissao_kg_co2e)}:{u.fontes_lancadas}"
+        f":{u.codigo or ''}:{int(u.unidade_ativa)}:{','.join(u.pendencias)}"
         for u in agregado.por_unidade
     ]
     partes += [
@@ -65,18 +74,33 @@ def impressao_digital(agregado: Agregado) -> str:
     return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()[:16]
 
 
-def lancamentos_da_competencia(
+def _cadastro_de(doc_id: str, dados: dict) -> CadastroUnidade:
+    return CadastroUnidade(
+        unidade_id=doc_id,
+        codigo=dados.get("codigo"),
+        nome=dados.get("nome") or doc_id,
+        # Macrorregiao do IBGE (CA-04 da #48). Unidade sem UF ou com UF
+        # desconhecida nao some do total: cai em "--", visivel na tela
+        # como cadastro a corrigir.
+        regiao=regiao_da_uf(dados.get("uf")),
+        ativa=True if dados.get("ativa") is None else bool(dados["ativa"]),
+        fontes_esperadas=tuple(dados.get("fontes_esperadas") or ()),
+    )
+
+
+def ler_competencia(
     tenant_id: str, competencia: str
-) -> list[Lancamento]:
-    """Le os consumos do mes e junta com o cadastro das unidades.
+) -> tuple[list[Lancamento], list[CadastroUnidade]]:
+    """Le os consumos do mes e o cadastro das unidades.
 
     Esta e a leitura cara, e por isso acontece aqui -- uma vez, na
-    geracao -- e nao a cada abertura do dashboard.
+    geracao -- e nao a cada abertura do dashboard. O cadastro vem
+    inteiro porque a loja que nao lancou nada tambem tem de aparecer.
     """
     from google.cloud.firestore_v1.base_query import FieldFilter
 
-    unidades = {
-        doc.id: doc.to_dict()
+    cadastro = {
+        doc.id: _cadastro_de(doc.id, doc.to_dict())
         for doc in colecao_do_tenant(tenant_id, "unidades").stream()
     }
 
@@ -89,26 +113,29 @@ def lancamentos_da_competencia(
     lancamentos = []
     for doc in consumos:
         dados = doc.to_dict()
-        unidade = unidades.get(dados["unidade_id"], {})
+        ficha = cadastro.get(dados["unidade_id"])
         lancamentos.append(
             Lancamento(
                 unidade_id=dados["unidade_id"],
-                unidade_nome=unidade.get("nome") or dados["unidade_id"],
-                # Contrato J4 (#34): regiao = UF em 2 letras maiusculas,
-                # preservada no snapshot. Unidade sem UF nao some do total:
-                # cai em "--", visivel na tela como cadastro a corrigir.
-                regiao=(unidade.get("uf") or "").strip().upper() or "--",
+                unidade_nome=ficha.nome if ficha else dados["unidade_id"],
+                regiao=ficha.regiao if ficha else regiao_da_uf(None),
                 fonte_id=dados["fonte_id"],
                 escopo=dados["escopo"],
                 emissao_kg_co2e=para_decimal(
                     dados["emissao_kg_co2e"], campo="emissao_kg_co2e"
                 ),
-                unidade_ativa=(
-                    True if unidade.get("ativa") is None else bool(unidade["ativa"])
-                ),
+                unidade_ativa=ficha.ativa if ficha else True,
+                # Lancamento anterior ao CP4 nao tem status: era ativo.
+                status=dados.get("status") or ATIVO,
+                codigo=ficha.codigo if ficha else None,
             )
         )
-    return lancamentos
+    return lancamentos, list(cadastro.values())
+
+
+def lancamentos_da_competencia(tenant_id: str, competencia: str) -> list[Lancamento]:
+    """So os lancamentos; mantido para quem nao precisa do cadastro."""
+    return ler_competencia(tenant_id, competencia)[0]
 
 
 def ultimo_snapshot(tenant_id: str, competencia: str):
@@ -188,11 +215,18 @@ def gravar(
         linhas.document(u.unidade_id).set(
             {
                 "unidade_id": u.unidade_id,
+                "codigo": u.codigo,
                 "unidade_nome": u.unidade_nome,
                 "regiao": u.regiao,
                 "emissao_kg_co2e": como_texto(u.emissao_kg_co2e),
                 "fontes_lancadas": u.fontes_lancadas,
                 "unidade_ativa": u.unidade_ativa,
+                # Situacao da coleta congelada no snapshot: a comparacao
+                # le daqui, e nao do cadastro de hoje, para que o ranking
+                # publicado nao mude quando alguem edita a unidade.
+                "pendencias": list(u.pendencias),
+                "parcial": u.parcial,
+                "coleta_completa": u.coleta_completa,
                 "posicao": posicao,
             }
         )
@@ -202,7 +236,7 @@ def gravar(
 
 def gerar(tenant_id: str, competencia: str, *, uid: str):
     """Le, agrega e grava. O caminho completo da geracao."""
-    lancamentos = lancamentos_da_competencia(tenant_id, competencia)
-    agregado = agregar(lancamentos, competencia)
+    lancamentos, cadastro = ler_competencia(tenant_id, competencia)
+    agregado = agregar(lancamentos, competencia, cadastro)
     return gravar(tenant_id, agregado, uid=uid)
 

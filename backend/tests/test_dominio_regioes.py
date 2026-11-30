@@ -11,6 +11,7 @@ from app.dominio.regioes import (
     SUDESTE,
     SUL,
     regiao_da_uf,
+    regiao_do_filtro,
 )
 
 
@@ -51,3 +52,25 @@ def test_caixa_e_espaco_nao_importam(uf):
 def test_uf_desconhecida_ou_ausente_cai_no_fallback(uf):
     """Fallback visivel, e nao sumico: a loja aparece como cadastro a corrigir."""
     assert regiao_da_uf(uf) == SEM_REGIAO
+
+
+# --------------------------------------------------------------------
+# Filtro ?regiao= da API
+# --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("entrada", "esperado"),
+    [
+        ("sudeste", "Sudeste"),
+        ("  CENTRO-OESTE ", "Centro-Oeste"),
+        ("--", "--"),
+        ("sp", "Sudeste"),
+        ("DF", "Centro-Oeste"),
+        ("Atlantida", "Atlantida"),
+        ("", ""),
+        (None, ""),
+    ],
+)
+def test_regiao_do_filtro(entrada, esperado):
+    assert regiao_do_filtro(entrada) == esperado

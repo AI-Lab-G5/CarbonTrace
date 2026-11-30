@@ -409,11 +409,24 @@ class LinhaUnidade(BaseModel):
     """Total de uma unidade dentro de um snapshot."""
 
     unidade_id: str
+    codigo: str | None = None
     unidade_nome: str
-    regiao: str
+    regiao: str = Field(description="Macrorregiao do IBGE; `--` para UF desconhecida")
     emissao_kg_co2e: Decimal
     fontes_lancadas: int
     unidade_ativa: bool
+    pendencias: list[str] = Field(
+        default_factory=list,
+        description="Fontes esperadas sem lancamento valido na competencia",
+    )
+    parcial: bool = Field(
+        default=False,
+        description="Lancou parte das fontes esperadas, mas nao todas",
+    )
+    coleta_completa: bool = Field(
+        default=False,
+        description="Lancou todas as fontes esperadas; condicao para entrar na mediana",
+    )
     posicao: int = Field(description="Posicao no ranking, 1 = maior emissao")
 
 
@@ -474,6 +487,7 @@ class SnapshotGerado(BaseModel):
 
 class LinhaComparacaoSaida(BaseModel):
     unidade_id: str
+    codigo: str | None = None
     unidade_nome: str
     emissao_kg_co2e: Decimal
     desvio_percentual: Decimal = Field(description="Contra a mediana, em %")

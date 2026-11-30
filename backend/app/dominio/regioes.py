@@ -45,3 +45,22 @@ def regiao_da_uf(uf: str | None) -> str:
     if not uf:
         return SEM_REGIAO
     return _REGIAO_DA_UF.get(uf.strip().upper(), SEM_REGIAO)
+
+
+def regiao_do_filtro(texto: str | None) -> str:
+    """Traduz o que veio no `?regiao=` para o nome gravado no snapshot.
+
+    Aceita o nome da regiao em qualquer caixa ("sudeste", "Centro-Oeste")
+    e, para quem ainda manda UF como no CP3, a UF ("SP" -> "Sudeste").
+    O que nao for nenhum dos dois volta como veio, e o filtro devolve
+    pagina vazia -- e nao um erro, como qualquer outro filtro sem
+    resultado.
+    """
+    limpo = (texto or "").strip()
+    if not limpo:
+        return ""
+    for nome in (*REGIOES, SEM_REGIAO):
+        if limpo.casefold() == nome.casefold():
+            return nome
+    da_uf = regiao_da_uf(limpo)
+    return da_uf if da_uf != SEM_REGIAO else limpo

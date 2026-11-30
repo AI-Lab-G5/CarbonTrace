@@ -48,6 +48,11 @@ SEM_ELEGIVEIS = "Menos de 3 unidades elegiveis na competencia."
 MEDIANA_ZERO = "Mediana zero ou negativa: nao ha base de comparacao."
 
 
+# Zero ja na escala de gravacao (3 casas): uma loja sem lancamento sai
+# como "0.000", igual a qualquer outro numero do contrato, e nao "0".
+ZERO = Decimal("0.000")
+
+
 @dataclass(frozen=True)
 class Lancamento:
     """Um consumo ja calculado, com o que a agregacao precisa saber.
@@ -134,6 +139,7 @@ class LinhaComparacao:
     emissao_kg_co2e: Decimal
     desvio_percentual: Decimal
     alerta: bool
+    codigo: str | None = None
 
 
 @dataclass(frozen=True)
@@ -199,7 +205,7 @@ def agregar(
     regioes: dict[str, Decimal] = {}
     unidades_por_regiao: dict[str, set[str]] = {}
     escopos: dict[str, Decimal] = {}
-    total = Decimal(0)
+    total = ZERO
 
     def unidade(uid: str, nome: str, regiao: str, ativa: bool, codigo: str | None) -> dict:
         ficha = fichas.get(uid)
@@ -211,7 +217,7 @@ def agregar(
                 "ativa": ficha.ativa if ficha else ativa,
                 "codigo": (ficha.codigo if ficha else None) or codigo,
                 "esperadas": ficha.fontes_esperadas if ficha else (),
-                "emissao": Decimal(0),
+                "emissao": ZERO,
                 "fontes": set(),
             },
         )
@@ -234,16 +240,16 @@ def agregar(
         atual["fontes"].add(lancamento.fonte_id)
 
         regiao = atual["regiao"]
-        regioes[regiao] = regioes.get(regiao, Decimal(0)) + emissao
+        regioes[regiao] = regioes.get(regiao, ZERO) + emissao
         unidades_por_regiao.setdefault(regiao, set()).add(lancamento.unidade_id)
-        escopos[lancamento.escopo] = escopos.get(lancamento.escopo, Decimal(0)) + emissao
+        escopos[lancamento.escopo] = escopos.get(lancamento.escopo, ZERO) + emissao
         total += emissao
 
     # Unidades que deviam ter lancado e nao lancaram nada.
     for ficha in fichas.values():
         if ficha.ativa and ficha.fontes_esperadas and ficha.unidade_id not in unidades:
             unidade(ficha.unidade_id, ficha.nome, ficha.regiao, ficha.ativa, ficha.codigo)
-            regioes.setdefault(ficha.regiao, Decimal(0))
+            regioes.setdefault(ficha.regiao, ZERO)
             unidades_por_regiao.setdefault(ficha.regiao, set()).add(ficha.unidade_id)
 
     def total_da_unidade(uid: str, dados: dict) -> TotalUnidade:
@@ -338,6 +344,7 @@ def comparar(elegiveis: list[TotalUnidade]) -> Comparacao:
             unidade_id=u.unidade_id,
             unidade_nome=u.unidade_nome,
             emissao_kg_co2e=u.emissao_kg_co2e,
+            codigo=u.codigo,
             desvio_percentual=_desvio(u.emissao_kg_co2e, centro),
             alerta=(
                 abs(u.emissao_kg_co2e - centro) * Decimal("100") > centro * LIMIAR_ALERTA_PERCENTUAL

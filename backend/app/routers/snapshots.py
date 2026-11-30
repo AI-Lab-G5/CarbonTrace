@@ -21,6 +21,7 @@ from app.auth import Identidade, funcionario_atual
 from app.db import colecao_do_tenant
 from app.dominio.agregacao import TotalUnidade, comparar
 from app.dominio.numeros import para_decimal
+from app.dominio.regioes import regiao_do_filtro
 from app.models import (
     ComparacaoSaida,
     GeracaoSnapshot,
@@ -95,8 +96,11 @@ def _buscar(tenant_id: str, snapshot_id: str) -> dict:
 
 
 def _linha_de(dados: dict) -> LinhaUnidade:
+    # `.get` nos campos do CP4: snapshots gravados antes deles continuam
+    # legiveis, com os valores padrao, e nunca sao regravados.
     return LinhaUnidade(
         unidade_id=dados["unidade_id"],
+        codigo=dados.get("codigo"),
         unidade_nome=dados["unidade_nome"],
         regiao=dados["regiao"],
         emissao_kg_co2e=para_decimal(
@@ -104,8 +108,27 @@ def _linha_de(dados: dict) -> LinhaUnidade:
         ),
         fontes_lancadas=dados["fontes_lancadas"],
         unidade_ativa=dados["unidade_ativa"],
+        pendencias=dados.get("pendencias") or [],
+        parcial=dados.get("parcial", False),
+        coleta_completa=dados.get("coleta_completa", False),
         posicao=dados["posicao"],
     )
+
+
+def _elegivel(linha: dict) -> bool:
+    """Elegibilidade para a mediana, lida do que o snapshot gravou.
+
+    Snapshot do CP4 grava `coleta_completa` e a regra e a do CA-06:
+    ativa e com todas as fontes esperadas lancadas. Snapshot anterior
+    nao tem o campo; para ele vale a regra com que foi publicado (ativa
+    e com alguma fonte lancada) -- reler um relatorio antigo nao pode
+    mudar o ranking que ele mostrou.
+    """
+    if not linha["unidade_ativa"]:
+        return False
+    if "coleta_completa" in linha:
+        return bool(linha["coleta_completa"])
+    return linha["fontes_lancadas"] > 0
 
 
 # --------------------------------------------------------------------
@@ -189,7 +212,11 @@ def obter_snapshot(
 )
 def listar_unidades(
     snapshot_id: str,
-    regiao: str | None = Query(default=None, description="Filtra por UF"),
+    regiao: str | None = Query(
+        default=None,
+        description="Macrorregiao do IBGE (qualquer caixa) ou UF, que e traduzida",
+    ),
+    unidade_id: str | None = Query(default=None, description="Uma unidade so"),
     limite: int = Query(default=LIMITE_PADRAO, ge=1, le=LIMITE_MAXIMO),
     cursor: str | None = Query(default=None),
     identidade: Identidade = Depends(funcionario_atual),
@@ -204,9 +231,13 @@ def listar_unidades(
         .collection(SUBCOLECAO_UNIDADES)
     )
     consulta = colecao
-    regiao_limpa = regiao.strip().upper() if regiao else ""
-    if regiao_limpa:
-        consulta = consulta.where(filter=FieldFilter("regiao", "==", regiao_limpa))
+    regiao_filtro = regiao_do_filtro(regiao)
+    if regiao_filtro:
+        consulta = consulta.where(filter=FieldFilter("regiao", "==", regiao_filtro))
+    if unidade_id and unidade_id.strip():
+        consulta = consulta.where(
+            filter=FieldFilter("unidade_id", "==", unidade_id.strip())
+        )
 
     documentos, proximo = fatiar(colecao, consulta, cursor, limite)
     itens = [_linha_de(d.to_dict()) for d in documentos]
@@ -224,7 +255,8 @@ def listar_unidades(
     response_model=ComparacaoSaida,
     summary="Ranking e desvio contra a mediana (CA-06)",
     description=(
-        "Elegivel: unidade ativa com pelo menos uma fonte lancada. "
+        "Elegivel: unidade ativa com todas as fontes esperadas lancadas "
+        "(`coleta_completa`). Empate no ranking: pelo codigo da unidade. "
         "Alerta so quando o desvio absoluto passa de 50%, com no minimo "
         "3 elegiveis e mediana positiva; exatamente +/-50% nao alerta. "
         "Fora disso, `disponivel: false` com o motivo."
@@ -243,26 +275,21 @@ def obter_comparacao(
         .stream()
     )
 
-    # Elegibilidade: ativa e com coleta no mes. A terceira condicao do
-    # CA-06 -- "tem fonte esperada" -- precisa de um campo de fonte
-    # esperada por unidade, que o cadastro ainda nao tem (#34). Esta
-    # limitacao esta registrada no ADR-010 para nao passar por pronta.
-    elegiveis = []
-    for doc in linhas:
-        d = doc.to_dict()
-        if d["unidade_ativa"] and d["fontes_lancadas"] > 0:
-            elegiveis.append(
-                TotalUnidade(
-                    unidade_id=d["unidade_id"],
-                    unidade_nome=d["unidade_nome"],
-                    regiao=d["regiao"],
-                    emissao_kg_co2e=para_decimal(
-                        d["emissao_kg_co2e"], campo="emissao_kg_co2e"
-                    ),
-                    fontes_lancadas=d["fontes_lancadas"],
-                    unidade_ativa=True,
-                )
-            )
+    elegiveis = [
+        TotalUnidade(
+            unidade_id=d["unidade_id"],
+            unidade_nome=d["unidade_nome"],
+            regiao=d["regiao"],
+            emissao_kg_co2e=para_decimal(
+                d["emissao_kg_co2e"], campo="emissao_kg_co2e"
+            ),
+            fontes_lancadas=d["fontes_lancadas"],
+            unidade_ativa=True,
+            codigo=d.get("codigo"),
+        )
+        for d in (doc.to_dict() for doc in linhas)
+        if _elegivel(d)
+    ]
 
     comparacao = comparar(elegiveis)
 
@@ -276,6 +303,7 @@ def obter_comparacao(
         linhas=[
             LinhaComparacaoSaida(
                 unidade_id=linha.unidade_id,
+                codigo=linha.codigo,
                 unidade_nome=linha.unidade_nome,
                 emissao_kg_co2e=linha.emissao_kg_co2e,
                 desvio_percentual=linha.desvio_percentual,
