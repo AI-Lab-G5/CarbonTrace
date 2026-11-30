@@ -392,8 +392,8 @@ class Consolidado(BaseModel):
 class TotalRegiaoSaida(BaseModel):
     regiao: str = Field(
         description=(
-            "UF da unidade em 2 letras maiusculas, preservada no snapshot; "
-            "'--' quando a unidade nao possui UF cadastrada."
+            "Macrorregiao do IBGE pela UF da unidade (CP4, #48), preservada "
+            "no snapshot; '--' quando a UF esta ausente ou e desconhecida."
         )
     )
     emissao_kg_co2e: Decimal
