@@ -1,5 +1,54 @@
 # Retomada J1–J4 — CP3 (frontend #36)
 
+## Atualização de 30/11/2026
+
+Branch `feat/front-dashboard-j1-j4-cp3` sincronizada com `origin/dev` em
+`4d8561c`. [#34](https://github.com/AI-Lab-G5/CarbonTrace/issues/34) e
+[#35](https://github.com/AI-Lab-G5/CarbonTrace/issues/35) aparecem encerradas no
+GitHub. O contrato publicado e a implementação em `dev` permitiram integrar
+J1–J4. A verificação abaixo usa o código entregue, além do estado das issues.
+
+| Critério | O que entrou na branch | O que falta comprovar ou entregar |
+|---|---|---|
+| CA-01 | Cadastro com código e fontes esperadas, PATCH de unidade com ativação/desativação, feedback de 409 e autoria/datas dos consumos junto ao fator original. Lojas legadas sem código continuam visíveis. | Smoke público de login, recarga e histórico. O PUT atual ainda pode sobrescrever em concorrência. A consulta preventiva do frontend não torna a gravação atômica. |
+| CA-02 | Consulta do agregado mais recente por competência, escolha de versão histórica, geração explícita de snapshot, totais por escopo/região/mês, região filtrada na API e páginas de 20 linhas. Ranking usa posição do servidor e comparação usa o resultado da API. | A rota de linhas aceita `regiao` e `cursor`, mas não `unidade_id`. O filtro de unidade está explicitamente limitado à página carregada. Confirmar com Backend/TL a busca por unidade em todo o snapshot, inclusive unidades não elegíveis à comparação. |
+| CA-03 | Totais e mediana permanecem do snapshot inteiro quando a região ou a página muda. Trocar competência descarta requisições antigas. Valores são strings decimais formatadas com três casas e meio para o par. | Vincular a conferência publicada na versão que receber estes commits. |
+| CA-04 | Coleta zero é exibida como 0 quando houve lançamento. Uma linha com zero fontes lançadas é exibida como ausente. UF `--` é pendência cadastral. Alertas e indisponibilidade usam o status devolvido pelo servidor. | O snapshot percorre lançamentos e não contém a matriz de fontes esperadas por unidade nem lista unidades completamente sem lançamentos. A UI sinaliza que a completude por fonte não está disponível. Backend precisa fornecer faltas por unidade/fonte, parcialidade e elegibilidade conforme CT-M12. |
+| CA-05 | Estados de carga, vazio, erro e nova tentativa. Limites de 90 s de leitura e sonda trazidos pela dev. Testes com relógio controlado cobrem 10 s sem falha prematura e resposta depois desse prazo. | Medição após inatividade real do Render, correlacionada à versão e com tempo observado na interface. |
+| CA-06 | Base de API centralizada em `VITE_API_BASE_URL`. Ambiente local usa proxy `/api`; no Hosting o bundle aponta diretamente para o Render e depende de CORS, conforme a adaptação em FinOps. | [#37](https://github.com/AI-Lab-G5/CarbonTrace/issues/37) continua aberta. Validar preview autenticado e produção com J1–J4 desta revisão, CI, revisão independente e aceite PO. |
+
+Pontos de integração: `UnidadesPage.tsx` e `useJornadas.ts` usam
+`POST /v1/unidades` e `PATCH /v1/unidades/{id}`.
+`DashboardPage.tsx` abre o agregado por `GET /v1/agregados` ou busca uma
+versão explícita em `GET /v1/snapshots/{id}`. Consulta `/unidades` apenas
+na página solicitada e usa `/comparacao` para mediana e alertas. Geração
+ocorre por ação do funcionário e nunca durante uma leitura.
+
+O endpoint público `version.json` no Firebase Hosting e `/healthz` no
+Render retornaram HTTP 200 com SHA `211ab600bdd430ebc19cc0111b48d0018a4e0bee`.
+O health retornou `emulador: false` em 5 s. A inatividade antes dessa
+chamada não foi confirmada, então a observação não comprova cold start.
+Essas URLs serviam uma revisão anterior ao trabalho desta branch.
+
+### Validação local desta revisão
+
+- `npm test -- --pool=vmThreads --maxWorkers=1 --testTimeout=15000`: 68 testes Vitest e 2 testes decimais aprovados. O limite ampliado do runner é local e foi usado após contenção de recursos durante o build Docker.
+- `npm run lint` e `npm run build`: aprovados.
+- `npm run test:ui -- --grep "dashboard exige|cadastro destaca|dashboard sintético"`: 4 cenários aprovados, incluindo redirecionamento de rota protegida, cadastro e apresentação sintética 1440 px / 390 px.
+- Revisão da integração: `4dec9a0` (unidades), `979ffbd` (autoria), `6f0a963` (dashboard), `8d3a80e` (testes de navegador).
+
+O cenário Playwright real em `frontend/e2e/real.spec.ts` prepara três unidades
+em duas UFs e dois meses, gera snapshots pela interface, confere os valores
+e testa acesso com a segunda empresa. Nesta execução o ensaio ficou pendente:
+o Compose permaneceu recriando contêineres e o proxy local retornou 502 para
+`/api/readyz`. Foi tentado Vite no host com API/Firestore no Compose. A
+ferramenta bloqueou iniciar diretamente os contêineres. Os cenários
+realizados no navegador com dublês validam o consumo da estrutura da API e
+a interface. A confirmação com Auth e Firestore deve ser repetida quando
+`/api/readyz` retornar 200 no ambiente dedicado.
+
+### Histórico de 10/11/2026
+
 Data: 10/11/2026. Branch: `feat/front-dashboard-j1-j4-cp3`.
 Base: `dce2a46`, mesma revisão de `origin/dev` no início. Branch remota existente reutilizada.
 Esta é uma entrega parcial independente. Issue não encerrada; CP2/CP3 não declarados aceitos.
