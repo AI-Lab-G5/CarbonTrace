@@ -21,7 +21,12 @@ pytestmark = pytest.mark.precisa_banco
 def unidade_da_empresa_a(como_funcionario) -> str:
     resposta = como_funcionario.post(
         "/v1/unidades",
-        json={"nome": "Loja Centro", "cidade": "Brasilia", "uf": "DF"},
+        json={
+            "codigo": "centro",
+            "nome": "Loja Centro",
+            "cidade": "Brasilia",
+            "uf": "DF",
+        },
     )
     assert resposta.status_code == 201
     return resposta.json()["id"]

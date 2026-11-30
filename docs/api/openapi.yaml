@@ -30,7 +30,6 @@ paths:
           content:
             application/json:
               schema:
-                additionalProperties: true
                 type: object
                 title: Response Healthz Healthz Get
   /readyz:
@@ -48,7 +47,6 @@ paths:
           content:
             application/json:
               schema:
-                additionalProperties: true
                 type: object
                 title: Response Readyz Readyz Get
   /v1/unidades:
@@ -65,9 +63,9 @@ paths:
         required: false
         schema:
           type: integer
-          maximum: 200
+          maximum: 100
           minimum: 1
-          default: 50
+          default: 20
           title: Limite
       - name: cursor
         in: query
@@ -99,12 +97,21 @@ paths:
       operationId: criar_v1_unidades_post
       security:
       - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Unidade'
+              $ref: '#/components/schemas/UnidadeEntrada'
       responses:
         '201':
           description: Successful Response
@@ -133,6 +140,42 @@ paths:
         schema:
           type: string
           title: Unidade Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Unidade'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - unidades
+      summary: Altera campos da unidade ou a desativa
+      description: 'Alteracao parcial: o que nao vier no corpo fica como esta. Desativar
+        (`ativa: false`) bloqueia lancamento novo mas preserva todo o historico, inclusive
+        nos totais ja publicados. O codigo nao e alteravel aqui.'
+      operationId: alterar_v1_unidades__unidade_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: unidade_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Unidade Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnidadeAlteracao'
       responses:
         '200':
           description: Successful Response
@@ -261,9 +304,9 @@ paths:
         required: false
         schema:
           type: integer
-          maximum: 200
+          maximum: 100
           minimum: 1
-          default: 50
+          default: 20
           title: Limite
       - name: cursor
         in: query
@@ -301,6 +344,15 @@ paths:
       operationId: registrar_v1_consumos_put
       security:
       - HTTPBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
       requestBody:
         required: true
         content:
@@ -1439,6 +1491,15 @@ components:
           - type: string
           - type: 'null'
           title: Id
+        codigo:
+          anyOf:
+          - type: string
+            maxLength: 40
+          - type: 'null'
+          title: Codigo
+          description: Identificador da loja dentro da empresa, unico por empresa.
+            Opcional na LEITURA porque ha unidades cadastradas antes deste campo existir;
+            obrigatorio ao criar.
         nome:
           type: string
           maxLength: 120
@@ -1454,6 +1515,24 @@ components:
           maxLength: 2
           minLength: 2
           title: Uf
+        ativa:
+          type: boolean
+          title: Ativa
+          description: 'Loja desativada nao aceita lancamento novo, mas continua nos
+            totais historicos: desativar nao apaga o que ja aconteceu.'
+          default: true
+        fontes_esperadas:
+          items:
+            type: string
+            enum:
+            - eletricidade
+            - diesel
+            - gasolina
+            - glp
+          type: array
+          title: Fontes Esperadas
+          description: O que esta loja deveria lancar todo mes. E o que permite distinguir
+            'nao lancou' de 'nao tinha o que lancar'.
       type: object
       required:
       - nome
@@ -1461,6 +1540,125 @@ components:
       - uf
       title: Unidade
       description: Uma loja, filial ou franquia da rede.
+    UnidadeAlteracao:
+      properties:
+        nome:
+          anyOf:
+          - type: string
+            maxLength: 120
+            minLength: 1
+          - type: 'null'
+          title: Nome
+        cidade:
+          anyOf:
+          - type: string
+            maxLength: 120
+            minLength: 1
+          - type: 'null'
+          title: Cidade
+        uf:
+          anyOf:
+          - type: string
+            maxLength: 2
+            minLength: 2
+          - type: 'null'
+          title: Uf
+        ativa:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Ativa
+        fontes_esperadas:
+          anyOf:
+          - items:
+              type: string
+              enum:
+              - eletricidade
+              - diesel
+              - gasolina
+              - glp
+            type: array
+          - type: 'null'
+          title: Fontes Esperadas
+      type: object
+      title: UnidadeAlteracao
+      description: 'Alteracao parcial de uma unidade (PATCH).
+
+
+        Todo campo e opcional: o que nao vier no corpo fica como esta. Isso
+
+        e o que distingue PATCH de PUT, e e o que permite desativar uma loja
+
+        sem reenviar nome, cidade e UF -- e sem risco de apagar um deles por
+
+        esquecimento.
+
+
+        `codigo` nao esta aqui: trocar o codigo de uma loja que ja tem
+
+        lancamentos quebraria a leitura do historico de quem usa o codigo
+
+        para se orientar. Se for preciso, e um caso a tratar a parte.'
+    UnidadeEntrada:
+      properties:
+        codigo:
+          type: string
+          maxLength: 40
+          minLength: 1
+          title: Codigo
+        nome:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Nome
+        cidade:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Cidade
+        uf:
+          type: string
+          maxLength: 2
+          minLength: 2
+          title: Uf
+        ativa:
+          type: boolean
+          title: Ativa
+          default: true
+        fontes_esperadas:
+          items:
+            type: string
+            enum:
+            - eletricidade
+            - diesel
+            - gasolina
+            - glp
+          type: array
+          title: Fontes Esperadas
+      type: object
+      required:
+      - codigo
+      - nome
+      - cidade
+      - uf
+      title: UnidadeEntrada
+      description: 'O que se envia para criar uma unidade.
+
+
+        Separado da `Unidade` de leitura por um motivo pratico: aqui o
+
+        codigo e obrigatorio, porque sem ele nao ha unicidade nem desempate
+
+        de ranking; na leitura ele e opcional, porque existem unidades
+
+        gravadas antes deste campo existir e elas precisam continuar
+
+        legiveis. Um modelo so nao consegue ser as duas coisas.
+
+
+        Tambem evita que autoria enviada pelo cliente chegue perto do banco:
+
+        os campos simplesmente nao existem aqui.'
     ValidationError:
       properties:
         loc:
@@ -1476,11 +1674,6 @@ components:
         type:
           type: string
           title: Error Type
-        input:
-          title: Input
-        ctx:
-          type: object
-          title: Context
       type: object
       required:
       - loc
