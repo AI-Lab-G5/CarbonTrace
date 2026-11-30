@@ -1,3 +1,5 @@
+# Nao editar a mao -- o contrato segue a implementacao.
+
 openapi: 3.1.0
 info:
   title: CarbonTrace API
@@ -12,6 +14,8 @@ info:
     Todo dado de cliente vive sob /tenants/{tenantId}/ e o tenant vem das claims do
     ID token, nunca de parametro do cliente. Apenas /healthz e /readyz sao publicas.'
   version: 0.3.0
+  license:
+    name: Proprietary
 paths:
   /healthz:
     get:
@@ -32,6 +36,7 @@ paths:
               schema:
                 type: object
                 title: Response Healthz Healthz Get
+      security: []
   /readyz:
     get:
       tags:
@@ -49,6 +54,7 @@ paths:
               schema:
                 type: object
                 title: Response Readyz Readyz Get
+      security: []
   /v1/unidades:
     get:
       tags:
@@ -90,6 +96,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
     post:
       tags:
       - unidades
@@ -125,6 +135,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/unidades/{unidade_id}:
     get:
       tags:
@@ -153,42 +167,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-    patch:
-      tags:
-      - unidades
-      summary: Altera campos da unidade ou a desativa
-      description: 'Alteracao parcial: o que nao vier no corpo fica como esta. Desativar
-        (`ativa: false`) bloqueia lancamento novo mas preserva todo o historico, inclusive
-        nos totais ja publicados. O codigo nao e alteravel aqui.'
-      operationId: alterar_v1_unidades__unidade_id__patch
-      security:
-      - HTTPBearer: []
-      parameters:
-      - name: unidade_id
-        in: path
-        required: true
-        schema:
-          type: string
-          title: Unidade Id
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UnidadeAlteracao'
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Unidade'
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/fontes:
     get:
       tags:
@@ -228,6 +210,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/fontes/versoes:
     get:
       tags:
@@ -244,6 +230,10 @@ paths:
                   type: string
                 type: array
                 title: Response Versoes V1 Fontes Versoes Get
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
       security:
       - HTTPBearer: []
   /v1/fontes/versoes/{versao}:
@@ -274,6 +264,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/consumos:
     get:
       tags:
@@ -331,6 +325,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
     put:
       tags:
       - consumos
@@ -372,6 +370,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/consumos/{consumo_id}:
     get:
       tags:
@@ -400,6 +402,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/consumos/{consumo_id}/recalculo:
     post:
       tags:
@@ -440,6 +446,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/consolidado:
     get:
       tags:
@@ -474,6 +484,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/onboarding/resgate:
     post:
       tags:
@@ -498,6 +512,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
       security:
       - HTTPBearer: []
   /v1/onboarding/acesso:
@@ -512,6 +530,10 @@ paths:
           content:
             application/json:
               schema: {}
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
       security:
       - HTTPBearer: []
   /v1/snapshots:
@@ -545,6 +567,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
     get:
       tags:
       - agregados
@@ -591,6 +617,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/snapshots/{snapshot_id}:
     get:
       tags:
@@ -619,6 +649,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/snapshots/{snapshot_id}/unidades:
     get:
       tags:
@@ -676,6 +710,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/snapshots/{snapshot_id}/comparacao:
     get:
       tags:
@@ -708,6 +746,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/agregados:
     get:
       tags:
@@ -741,6 +783,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
   /v1/empresas:
     post:
       tags:
@@ -768,6 +814,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
       security:
       - HTTPBearer: []
   /v1/empresas/{codigo}:
@@ -801,6 +851,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant solicitado
 components:
   schemas:
     ComparacaoSaida:
@@ -1449,7 +1503,8 @@ components:
         regiao:
           type: string
           title: Regiao
-          description: 'UF da unidade, enquanto a #34 nao redefine'
+          description: UF da unidade em 2 letras maiusculas, preservada no snapshot;
+            '--' quando a unidade nao possui UF cadastrada.
         emissao_kg_co2e:
           type: string
           title: Emissao Kg Co2E
@@ -1722,3 +1777,15 @@ components:
       type: http
       description: ID token do Firebase
       scheme: bearer
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Firebase ID token obtido no login do frontend.
+servers:
+- url: http://localhost:8000
+  description: Desenvolvimento local
+- url: https://carbontrace-api-tyn2.onrender.com
+  description: Produção (Render)
+security:
+- bearerAuth: []
