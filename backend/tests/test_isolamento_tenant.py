@@ -129,3 +129,42 @@ def test_consolidado_de_outra_empresa_ignora_dados_alheios(
     ).json()
     assert consolidado["total_kg_co2e"] == "0.000"
     assert consolidado["por_unidade"] == []
+
+
+# --------------------------------------------------------------------
+# Revisoes (CA-03 da #48): outra empresa nao le, nao corrige, nao cancela
+# --------------------------------------------------------------------
+
+
+def test_revisoes_de_outra_empresa_nao_sao_acessiveis(
+    como_outra_empresa, consumo_da_empresa_a
+):
+    assert (
+        como_outra_empresa.get(f"/v1/consumos/{consumo_da_empresa_a}/revisoes").status_code
+        == 404
+    )
+
+
+def test_nao_corrige_lancamento_alheio(
+    como_funcionario, como_outra_empresa, consumo_da_empresa_a
+):
+    resposta = como_outra_empresa.post(
+        f"/v1/consumos/{consumo_da_empresa_a}/corrigir",
+        json={"quantidade": "1", "unidade_medida": "kWh", "motivo": "x", "revisao_base": 1},
+    )
+    assert resposta.status_code == 404
+
+    # E o lancamento da A segue intocado.
+    intacto = como_funcionario.get(f"/v1/consumos/{consumo_da_empresa_a}").json()
+    assert intacto["revisao_atual"] == 1
+
+
+def test_nao_cancela_lancamento_alheio(
+    como_funcionario, como_outra_empresa, consumo_da_empresa_a
+):
+    resposta = como_outra_empresa.post(
+        f"/v1/consumos/{consumo_da_empresa_a}/cancelar",
+        json={"motivo": "x", "revisao_base": 1},
+    )
+    assert resposta.status_code == 404
+    assert como_funcionario.get(f"/v1/consumos/{consumo_da_empresa_a}").json()["status"] == "ativo"
