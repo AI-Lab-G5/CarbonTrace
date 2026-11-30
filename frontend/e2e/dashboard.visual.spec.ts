@@ -1,8 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
 // Apenas apresentação sintética. Nenhum Firebase/API real neste ensaio.
 for(const width of [1440,390]) {
- test(`dashboard sintético em ${width}px preserva filtros e estados`,async({page})=>{
+ test(`dashboard sintético em ${width}px preserva filtros e estados`,async({page}, testInfo)=>{
   await page.setViewportSize({width,height:950});
   await page.goto('/tests/dashboard-preview.html');
   await expect(page.getByRole('heading',{name:'Dashboard — teste de apresentação'})).toBeVisible();
@@ -14,8 +13,7 @@ for(const width of [1440,390]) {
   await page.getByRole('button',{name:'Tentar novamente'}).click();
   await expect(page.getByRole('status')).toContainText('Resultado parcial');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  mkdirSync('../docs/frontend/evidencias/cp3',{recursive:true});
-  await page.screenshot({path:`../docs/frontend/evidencias/cp3/dashboard-sintetico-${width}.png`,fullPage:true});
+  await page.screenshot({path:testInfo.outputPath(`dashboard-sintetico-${width}.png`),fullPage:true});
   await page.getByLabel('Estado de teste').selectOption('loading');
   await expect(page.getByRole('status')).toContainText('um minuto');
   await page.getByLabel('Estado de teste').selectOption('empty');
