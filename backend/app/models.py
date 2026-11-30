@@ -15,6 +15,13 @@ from app.dominio.erros import CompetenciaInvalida
 from app.dominio.numeros import ValorNaoDecimal, para_decimal
 
 Escopo = Literal["1", "2"]
+
+# As quatro fontes aprovadas do catalogo (CA-01 da #48). Fechado de
+# proposito: se cada empresa inventasse fontes proprias, nenhum
+# inventario seria comparavel com outro -- e comparabilidade e metade
+# do valor de um inventario de emissoes.
+FonteAprovada = Literal["eletricidade", "diesel", "gasolina", "glp"]
+FONTES_APROVADAS = ("eletricidade", "diesel", "gasolina", "glp")
 StatusFator = Literal["preliminar", "vigente", "substituido"]
 
 
@@ -33,13 +40,57 @@ def _decimal_de_texto(valor: object) -> object:
 Quantidade = Annotated[Decimal, BeforeValidator(_decimal_de_texto)]
 
 
-class Unidade(BaseModel):
+class Autoria(BaseModel):
+    """Quem gravou e quando (CA-01).
+
+    Preenchido pelo servidor a partir da claim do token. O que o cliente
+    mandar nesses campos e descartado: autoria declarada pelo proprio
+    cliente nao prova nada.
+    """
+
+    criado_por_uid: str | None = None
+    criado_em: str | None = Field(default=None, description="ISO 8601 UTC")
+    atualizado_por_uid: str | None = None
+    atualizado_em: str | None = Field(default=None, description="ISO 8601 UTC")
+
+
+class Unidade(Autoria):
     """Uma loja, filial ou franquia da rede."""
 
     id: str | None = None
+    codigo: str | None = Field(
+        default=None,
+        max_length=40,
+        description=(
+            "Identificador da loja dentro da empresa, unico por empresa. "
+            "Opcional na LEITURA porque ha unidades cadastradas antes "
+            "deste campo existir; obrigatorio ao criar."
+        ),
+    )
     nome: str = Field(min_length=1, max_length=120)
     cidade: str = Field(min_length=1, max_length=120)
     uf: str = Field(min_length=2, max_length=2)
+    ativa: bool = Field(
+        default=True,
+        description=(
+            "Loja desativada nao aceita lancamento novo, mas continua nos "
+            "totais historicos: desativar nao apaga o que ja aconteceu."
+        ),
+    )
+    fontes_esperadas: list[FonteAprovada] = Field(
+        default_factory=list,
+        description=(
+            "O que esta loja deveria lancar todo mes. E o que permite "
+            "distinguir 'nao lancou' de 'nao tinha o que lancar'."
+        ),
+    )
+
+    @field_validator("fontes_esperadas")
+    @classmethod
+    def fontes_sem_repeticao(cls, v: list[str]) -> list[str]:
+        if len(set(v)) != len(v):
+            raise ValueError("Fonte repetida em fontes_esperadas.")
+        return v
 
     @field_validator("uf")
     @classmethod
@@ -53,6 +104,129 @@ class Unidade(BaseModel):
         if not limpo:
             raise ValueError("Campo nao pode ser so espaco.")
         return limpo
+
+
+class EmpresaEntrada(BaseModel):
+    """Cadastro de empresa. O codigo e a identidade dela no sistema."""
+
+    codigo: str = Field(
+        min_length=3,
+        max_length=40,
+        description="Minusculas, digitos e hifen. Unico: duplicado da 409.",
+    )
+    nome: str = Field(min_length=1, max_length=120)
+
+    @field_validator("codigo")
+    @classmethod
+    def codigo_valido(cls, v: str) -> str:
+        from app.services.empresas import validar_codigo
+
+        return validar_codigo(v)
+
+    @field_validator("nome")
+    @classmethod
+    def nome_nao_vazio(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Nome nao pode ser so espaco.")
+        return v.strip()
+
+
+class Empresa(Autoria):
+    codigo: str
+    nome: str
+
+
+class UnidadeEntrada(BaseModel):
+    """O que se envia para criar uma unidade.
+
+    Separado da `Unidade` de leitura por um motivo pratico: aqui o
+    codigo e obrigatorio, porque sem ele nao ha unicidade nem desempate
+    de ranking; na leitura ele e opcional, porque existem unidades
+    gravadas antes deste campo existir e elas precisam continuar
+    legiveis. Um modelo so nao consegue ser as duas coisas.
+
+    Tambem evita que autoria enviada pelo cliente chegue perto do banco:
+    os campos simplesmente nao existem aqui.
+    """
+
+    codigo: str = Field(min_length=1, max_length=40)
+    nome: str = Field(min_length=1, max_length=120)
+    cidade: str = Field(min_length=1, max_length=120)
+    uf: str = Field(min_length=2, max_length=2)
+    ativa: bool = True
+    fontes_esperadas: list[FonteAprovada] = Field(default_factory=list)
+
+    @field_validator("codigo")
+    @classmethod
+    def codigo_normalizado(cls, v: str) -> str:
+        limpo = v.strip().casefold()
+        if not limpo:
+            raise ValueError("Codigo nao pode ser so espaco.")
+        if "/" in limpo:
+            raise ValueError("Codigo nao pode conter barra.")
+        return limpo
+
+    @field_validator("uf")
+    @classmethod
+    def uf_maiuscula(cls, v: str) -> str:
+        return v.upper()
+
+    @field_validator("nome", "cidade")
+    @classmethod
+    def sem_espaco_sobrando(cls, v: str) -> str:
+        limpo = v.strip()
+        if not limpo:
+            raise ValueError("Campo nao pode ser so espaco.")
+        return limpo
+
+    @field_validator("fontes_esperadas")
+    @classmethod
+    def fontes_sem_repeticao(cls, v: list[str]) -> list[str]:
+        if len(set(v)) != len(v):
+            raise ValueError("Fonte repetida em fontes_esperadas.")
+        return v
+
+
+class UnidadeAlteracao(BaseModel):
+    """Alteracao parcial de uma unidade (PATCH).
+
+    Todo campo e opcional: o que nao vier no corpo fica como esta. Isso
+    e o que distingue PATCH de PUT, e e o que permite desativar uma loja
+    sem reenviar nome, cidade e UF -- e sem risco de apagar um deles por
+    esquecimento.
+
+    `codigo` nao esta aqui: trocar o codigo de uma loja que ja tem
+    lancamentos quebraria a leitura do historico de quem usa o codigo
+    para se orientar. Se for preciso, e um caso a tratar a parte.
+    """
+
+    nome: str | None = Field(default=None, min_length=1, max_length=120)
+    cidade: str | None = Field(default=None, min_length=1, max_length=120)
+    uf: str | None = Field(default=None, min_length=2, max_length=2)
+    ativa: bool | None = None
+    fontes_esperadas: list[FonteAprovada] | None = None
+
+    @field_validator("uf")
+    @classmethod
+    def uf_maiuscula(cls, v: str | None) -> str | None:
+        return v.upper() if v else v
+
+    @field_validator("nome", "cidade")
+    @classmethod
+    def sem_espaco_sobrando(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        limpo = v.strip()
+        if not limpo:
+            raise ValueError("Campo nao pode ser so espaco.")
+        return limpo
+
+    @field_validator("fontes_esperadas")
+    @classmethod
+    def fontes_sem_repeticao(cls, v: list[str] | None) -> list[str] | None:
+        if v is not None and len(set(v)) != len(v):
+            raise ValueError("Fonte repetida em fontes_esperadas.")
+        return v
 
 
 class ConsumoEntrada(BaseModel):
@@ -73,7 +247,7 @@ class ConsumoEntrada(BaseModel):
             raise ValueError(erro.mensagem()) from erro
 
 
-class Consumo(BaseModel):
+class Consumo(Autoria):
     """Lancamento ja calculado e persistido.
 
     Guarda a versao e o valor do fator aplicado. E o que permite
@@ -142,6 +316,115 @@ class Consolidado(BaseModel):
     total_kg_co2e: Decimal
     mediana_kg_co2e: Decimal
     por_unidade: list[LinhaConsolidado]
+
+
+class TotalRegiaoSaida(BaseModel):
+    regiao: str = Field(
+        description=(
+            "UF da unidade em 2 letras maiusculas, preservada no snapshot; "
+            "'--' quando a unidade nao possui UF cadastrada."
+        )
+    )
+    emissao_kg_co2e: Decimal
+    unidades: int
+
+
+class TotalEscopoSaida(BaseModel):
+    escopo: Escopo
+    emissao_kg_co2e: Decimal
+
+
+class LinhaUnidade(BaseModel):
+    """Total de uma unidade dentro de um snapshot."""
+
+    unidade_id: str
+    unidade_nome: str
+    regiao: str
+    emissao_kg_co2e: Decimal
+    fontes_lancadas: int
+    unidade_ativa: bool
+    posicao: int = Field(description="Posicao no ranking, 1 = maior emissao")
+
+
+class SnapshotResumo(BaseModel):
+    """Cabecalho de um snapshot, sem as linhas por unidade."""
+
+    id: str
+    competencia: str
+    versao: int
+    gerado_em: str
+    gerado_por_uid: str
+    impressao_digital: str = Field(
+        description=(
+            "Resumo do conteudo. Gerar de novo a mesma competencia sem "
+            "mudanca nos lancamentos devolve este mesmo snapshot."
+        )
+    )
+    total_kg_co2e: Decimal
+    unidades_no_total: int
+
+
+class Snapshot(SnapshotResumo):
+    """Snapshot com os totais por regiao e por escopo.
+
+    As linhas por unidade nao vem aqui: ficam em
+    GET /v1/snapshots/{id}/unidades, paginadas, para que uma rede grande
+    nao devolva tudo numa resposta so.
+    """
+
+    por_regiao: list[TotalRegiaoSaida]
+    por_escopo: list[TotalEscopoSaida]
+
+
+class GeracaoSnapshot(BaseModel):
+    """Pedido de geracao de snapshot."""
+
+    competencia: str = Field(description="Mes de referencia, formato AAAA-MM")
+
+    @field_validator("competencia")
+    @classmethod
+    def competencia_valida(cls, v: str) -> str:
+        try:
+            return validar_competencia(v)
+        except CompetenciaInvalida as erro:
+            raise ValueError(erro.mensagem()) from erro
+
+
+class SnapshotGerado(BaseModel):
+    """Resposta da geracao.
+
+    `criado=False` com 200 significa reenvio sem mudanca nos lancamentos:
+    nenhuma versao nova nasceu e o snapshot devolvido e o que ja existia.
+    """
+
+    criado: bool
+    snapshot: Snapshot
+
+
+class LinhaComparacaoSaida(BaseModel):
+    unidade_id: str
+    unidade_nome: str
+    emissao_kg_co2e: Decimal
+    desvio_percentual: Decimal = Field(description="Contra a mediana, em %")
+    alerta: bool = Field(
+        description="Verdadeiro so quando o desvio absoluto passa de 50%"
+    )
+
+
+class ComparacaoSaida(BaseModel):
+    """Ranking e desvio contra a mediana (CA-06).
+
+    `disponivel=False` nao e erro: a rede nao tem base de comparacao.
+    O motivo acompanha para a tela poder explicar.
+    """
+
+    competencia: str
+    snapshot_id: str
+    disponivel: bool
+    motivo: str | None = None
+    mediana_kg_co2e: Decimal
+    elegiveis: int
+    linhas: list[LinhaComparacaoSaida]
 
 
 class Pagina[T](BaseModel):

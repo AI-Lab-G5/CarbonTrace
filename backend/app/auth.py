@@ -14,8 +14,10 @@ precisamos provar e a nossa autorizacao.
 from dataclasses import dataclass
 from typing import Literal
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.config import settings
 
 Papel = Literal["funcionario"]
 
@@ -58,7 +60,9 @@ def claims_do_token(
     from firebase_admin import auth as fb_auth
 
     if not firebase_admin._apps:
-        firebase_admin.initialize_app()
+        firebase_admin.initialize_app(
+            options={"projectId": settings.project_id}
+        )
 
     try:
         return fb_auth.verify_id_token(credenciais.credentials)
@@ -99,6 +103,7 @@ def identidade_atual(claims: dict = Depends(claims_do_token)) -> Identidade:
 
 
 def funcionario_atual(
+    request: Request,
     identidade: Identidade = Depends(identidade_atual),
 ) -> Identidade:
     """Dependencia padrao das rotas de negocio.
@@ -107,4 +112,5 @@ def funcionario_atual(
     ponto de extensao pronto para quando houver mais de um perfil --
     sem mexer em todas as rotas de novo.
     """
+    request.state.tenant_id = identidade.tenant_id
     return identidade

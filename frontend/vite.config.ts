@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => {
     server: {
       port,
       host: true,
+      watch: env.CHOKIDAR_USEPOLLING === 'true' ? { usePolling: true, interval: 300 } : undefined,
       proxy: {
         '/api': {
           target: proxyTarget,

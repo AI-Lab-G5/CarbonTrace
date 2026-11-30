@@ -115,7 +115,8 @@ def test_unidade_de_medida_longa_demais_e_recusada(como_funcionario):
 
 def test_uf_com_tamanho_errado_e_recusada(como_funcionario):
     resposta = como_funcionario.post(
-        "/v1/unidades", json={"nome": "Loja", "cidade": "Brasilia", "uf": "DFF"}
+        "/v1/unidades",
+        json={"codigo": "l1", "nome": "Loja", "cidade": "Brasilia", "uf": "DFF"},
     )
     assert resposta.status_code == 422
 
@@ -123,20 +124,23 @@ def test_uf_com_tamanho_errado_e_recusada(como_funcionario):
 def test_uf_e_normalizada_para_maiuscula(como_funcionario_sem_banco):
     """Minuscula nao e erro: o sistema corrige em vez de reclamar."""
     resposta = como_funcionario_sem_banco.post(
-        "/v1/unidades", json={"nome": "Loja", "cidade": "Brasilia", "uf": "df"}
+        "/v1/unidades",
+        json={"codigo": "l2", "nome": "Loja", "cidade": "Brasilia", "uf": "df"},
     )
     assert resposta.status_code != 422
 
 
 def test_nome_so_com_espaco_e_recusado(como_funcionario):
     resposta = como_funcionario.post(
-        "/v1/unidades", json={"nome": "   ", "cidade": "Brasilia", "uf": "DF"}
+        "/v1/unidades",
+        json={"codigo": "l3", "nome": "   ", "cidade": "Brasilia", "uf": "DF"},
     )
     assert resposta.status_code == 422
 
 
 def test_nome_longo_demais_e_recusado(como_funcionario):
     resposta = como_funcionario.post(
-        "/v1/unidades", json={"nome": "x" * 200, "cidade": "Brasilia", "uf": "DF"}
+        "/v1/unidades",
+        json={"codigo": "l4", "nome": "x" * 200, "cidade": "Brasilia", "uf": "DF"},
     )
     assert resposta.status_code == 422

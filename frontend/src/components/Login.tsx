@@ -72,7 +72,7 @@ export function Login({ initialMode = 'login' }: { initialMode?: 'login' | 'sign
       <button className="btn ghost" disabled={busy} onClick={() => change(mode === 'login' ? 'signup' : 'login')}>{mode === 'login' ? 'Criar conta' : 'Voltar para entrar'}</button>
       {mode === 'login' && <button className="btn ghost" disabled={busy} onClick={() => change('reset')}>Esqueci minha senha</button>}
     </div>
-    {mode !== 'reset' && <GoogleButton disabled={busy} onClick={() => { void run(() => signInWithPopup(auth, new GoogleAuthProvider())); }}>Entrar com Google</GoogleButton>}
+    {mode !== 'reset' && <GoogleButton disabled={busy} onClick={() => { void run(() => signInWithPopup(auth, new GoogleAuthProvider())); }}>Continuar com Google</GoogleButton>}
     {message && <p role="status">✓ {message}</p>}
   </section>;
 }

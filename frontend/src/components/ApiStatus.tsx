@@ -1,5 +1,5 @@
-import { API_BASE_URL, READ_TIMEOUT_MS } from '@/apiConfig';
 import { useEffect, useRef, useState } from 'react';
+import { API_BASE_URL } from '../apiConfig';
 
 export interface HealthResponse {
   status: string;
@@ -30,7 +30,7 @@ export function ApiStatus({ apiBaseUrl = API_BASE_URL, onStatusChange }: ApiStat
   useEffect(() => {
     let ignore = false;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), READ_TIMEOUT_MS);
+    const timeout = setTimeout(() => controller.abort(), 90_000);
 
     fetch(`${apiBaseUrl}/healthz`, {
       signal: controller.signal,
@@ -86,7 +86,7 @@ export function ApiStatus({ apiBaseUrl = API_BASE_URL, onStatusChange }: ApiStat
   };
 
   return (
-    <details id="status-api" className="wrap card api-status-panel" open={status.state === 'error' || undefined}>
+    <details id="status-api" className="wrap card api-status-panel" open={status.state !== 'success'}>
       <summary className="card-header-status">
         <h2>Conexão com a plataforma</h2>
         <span className={`badge badge-${status.state}`} aria-live="polite">
@@ -100,7 +100,9 @@ export function ApiStatus({ apiBaseUrl = API_BASE_URL, onStatusChange }: ApiStat
         <div className="status-box" role="status" aria-label="Consultando integridade do backend">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <span className="spinner" />
-            <p style={{ margin: 0 }}>Conectando à plataforma. A primeira conexão pode levar cerca de um minuto.</p>
+            <p style={{ margin: 0 }}>
+	      Conectando à plataforma. A primeira conexão pode levar cerca de um minuto.
+	    </p>
           </div>
         </div>
       )}

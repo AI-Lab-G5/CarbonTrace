@@ -37,7 +37,7 @@ test('tempo limite libera a interface sem repetir gravação e orienta conferir 
  }));
  vi.stubGlobal('fetch', fetcher);
  const pending = expect(request('/v1/consumos', 't', { method: 'PUT' })).rejects.toThrow('Consulte os registros antes de tentar salvar novamente');
- await vi.advanceTimersByTimeAsync(15000);
+ await vi.advanceTimersByTimeAsync(90_000);
  await pending;
  expect(fetcher).toHaveBeenCalledTimes(1);
 });
@@ -50,20 +50,32 @@ test('identifica campos da validação e trata resposta de erro malformada', asy
  await expect(request('/v1/consumos', 't')).rejects.toThrow('Muitas solicitações');
 });
 
-test('leitura aceita espera de 10 segundos e cancela aos 65 segundos sem retry', async () => {
- vi.useFakeTimers();
- const fetcher=vi.fn((_url, options:RequestInit)=>new Promise<Response>((_resolve,reject)=>options.signal?.addEventListener('abort',()=>reject(new DOMException('cancelado','AbortError')))));
- vi.stubGlobal('fetch',fetcher);
- let finished=false;
- const pending=expect(request('/v1/unidades','t').finally(()=>{finished=true;})).rejects.toThrow('demorou');
- await vi.advanceTimersByTimeAsync(10000); expect(finished).toBe(false);
- await vi.advanceTimersByTimeAsync(55000); await pending;
- expect(fetcher).toHaveBeenCalledOnce();
-});
+test('aguarda uma resposta de 40 segundos sem cancelar nem repetir a consulta', async () => {
+  vi.useFakeTimers();
 
-test('leitura lenta pode concluir após 10 segundos sem erro', async()=>{
- vi.useFakeTimers();
- vi.stubGlobal('fetch',vi.fn(()=>new Promise<Response>(resolve=>setTimeout(()=>resolve(new Response('{"itens":[]}')),11000))));
- const pending=request('/v1/unidades','t'); await vi.advanceTimersByTimeAsync(11000);
- await expect(pending).resolves.toEqual({itens:[]});
+  const fetcher = vi.fn((_url: string, options: RequestInit) =>
+    new Promise<Response>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        resolve(new Response(JSON.stringify({ itens: [] })));
+      }, 40_000);
+
+      options.signal?.addEventListener('abort', () => {
+        clearTimeout(timer);
+        reject(new DOMException('cancelado', 'AbortError'));
+      }, { once: true });
+    })
+  );
+
+  vi.stubGlobal('fetch', fetcher);
+  const pending = request('/v1/unidades', 'token');
+
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(fetcher.mock.calls[0][1].signal?.aborted).toBe(false);
+
+  await Promise.all([
+    expect(pending).resolves.toEqual({ itens: [] }),
+    vi.advanceTimersByTimeAsync(30_000),
+  ]);
+
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });

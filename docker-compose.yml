@@ -11,7 +11,7 @@ services:
   firebase-emulator:
     build: ./emulator
     working_dir: /firebase
-    command: sh -c "npm install -g firebase-tools && firebase emulators:start --only auth,firestore"
+    command: sh -c "npm install -g firebase-tools && firebase emulators:start --only auth,firestore --project demo-carbontrace"
     ports:
       - "4000:4000"   # interface do Emulator Suite
       - "8080:8080"   # Firestore
@@ -85,10 +85,17 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      target: dev
     environment:
       BACKEND_URL: http://backend:8000
+      CHOKIDAR_USEPOLLING: "true"
     ports:
       - "3000:3000"
+    volumes:
+      # Bind mount para o Vite HMR enxergar alterações em tempo real no host.
+      - ./frontend:/app
+      # Preserva os binários Linux de node_modules instalados dentro da imagem.
+      - /app/node_modules
     depends_on:
       - backend
 

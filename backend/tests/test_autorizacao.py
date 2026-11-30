@@ -17,7 +17,12 @@ from fastapi.testclient import TestClient
 ROTAS_PROTEGIDAS = [
     ("GET", "/v1/unidades", None),
     ("GET", "/v1/unidades/abc123", None),
-    ("POST", "/v1/unidades", {"nome": "Loja", "cidade": "Brasilia", "uf": "DF"}),
+    (
+        "POST",
+        "/v1/unidades",
+        {"codigo": "l1", "nome": "Loja", "cidade": "Brasilia", "uf": "DF"},
+    ),
+    ("PATCH", "/v1/unidades/abc123", {"ativa": False}),
     ("GET", "/v1/fontes", None),
     ("GET", "/v1/fontes/versoes", None),
     ("GET", "/v1/fontes/versoes/v1", None),
@@ -36,9 +41,32 @@ ROTAS_PROTEGIDAS = [
     ),
     ("POST", "/v1/consumos/abc123/recalculo", None),
     ("GET", "/v1/consolidado?competencia=2026-01", None),
+    ("POST", "/v1/snapshots", {"competencia": "2026-01"}),
+    ("GET", "/v1/snapshots", None),
+    ("GET", "/v1/snapshots/2026-01_v001", None),
+    ("GET", "/v1/snapshots/2026-01_v001/unidades", None),
+    ("GET", "/v1/snapshots/2026-01_v001/comparacao", None),
+    ("GET", "/v1/agregados?competencia=2026-01", None),
 ]
 
 ROTAS_PUBLICAS = ["/healthz", "/readyz"]
+
+
+@pytest.mark.parametrize(
+    "firestore,auth,esperado",
+    [
+        (None, None, False),
+        (None, "localhost:9099", True),
+        ("localhost:8080", None, True),
+        ("localhost:8080", "localhost:9099", True),
+    ],
+)
+def test_healthz_informa_uso_de_qualquer_emulador(cliente, monkeypatch, firestore, auth, esperado):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "firestore_emulator_host", firestore)
+    monkeypatch.setattr(settings, "auth_emulator_host", auth)
+    assert cliente.get("/healthz").json()["emulador"] is esperado
 
 
 def _chamar(cliente: TestClient, metodo: str, caminho: str, corpo):

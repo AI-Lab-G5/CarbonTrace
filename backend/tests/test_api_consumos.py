@@ -20,7 +20,12 @@ pytestmark = pytest.mark.precisa_banco
 def unidade(como_funcionario) -> str:
     resposta = como_funcionario.post(
         "/v1/unidades",
-        json={"nome": "Loja Asa Norte", "cidade": "Brasilia", "uf": "DF"},
+        json={
+            "codigo": "asa-norte",
+            "nome": "Loja Asa Norte",
+            "cidade": "Brasilia",
+            "uf": "DF",
+        },
     )
     return resposta.json()["id"]
 

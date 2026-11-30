@@ -5,14 +5,14 @@ import yaml
 
 SPEC = Path("docs/api/openapi.yaml")
 METODOS = {"get", "post", "put", "patch", "delete", "options", "head"}
-ROTAS_PUBLICAS = {"/health"}
+ROTAS_PUBLICAS = {"/healthz", "/readyz"}
 
 spec = yaml.safe_load(SPEC.read_text(encoding="utf-8"))
 
 # 1. servers -> resolve no-empty-servers
 spec["servers"] = [
-    {"url": "http://localhost:3001", "description": "Desenvolvimento local"},
-    {"url": "https://api.carbontrace.app", "description": "Produção"},
+    {"url": "http://localhost:8000", "description": "Desenvolvimento local"},
+    {"url": "https://carbontrace-api-tyn2.onrender.com", "description": "Produção (Render)"},
 ]
 
 # 2. license -> resolve o warning info-license
