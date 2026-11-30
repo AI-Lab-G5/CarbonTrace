@@ -7,13 +7,13 @@ const emailA = `front-a-${suffix}@example.test`;
 const emailB = `front-b-${suffix}@example.test`;
 test.beforeAll(() => {
  const code = `import firebase_admin\nfrom firebase_admin import auth\nfirebase_admin.initialize_app(options={"projectId":"demo-carbontrace"})\nfor email,tenant in ${JSON.stringify([[emailA,'empresa-a'],[emailB,'empresa-b']])}:\n u=auth.create_user(email=email,password=${JSON.stringify(password)})\n auth.set_custom_user_claims(u.uid,{"tenant_id":tenant,"papel":"funcionario"})\n`;
- const result = spawnSync('docker',['compose','-p','carbontrace-front-test','-f','docker-compose.yml','-f','compose.frontend-test.yml','exec','-T','backend','python','-'],{cwd:'..',input:code,encoding:'utf8',timeout:30000});
- if(result.status !== 0) throw new Error(`Provisionamento falhou: ${result.stderr}`);
+ const result = spawnSync('docker',['compose','-p','carbontrace-front-test','-f','docker-compose.yml','-f','compose.frontend-test.yml','exec','-T','backend','python','-'],{cwd:'..',input:code,encoding:'utf8',timeout:60000});
+ if(result.status !== 0) throw new Error(`Provisionamento falhou: ${result.error?.message || result.stderr}`);
 });
 test('J1-J3 real: cadastro, consumo, recarga, fator original e logout', async ({page,request}, testInfo) => {
  await page.goto('/');
  await page.getByRole('navigation',{name:'Navegação principal'}).getByRole('link',{name:'Entrar',exact:true}).click();
- await page.getByLabel('E-mail').fill(emailA); await page.getByLabel('Senha').fill(password);
+ await page.getByLabel('E-mail').fill(emailA); await page.getByLabel('Senha', {exact:true}).fill(password);
  await page.getByRole('button',{name:'Entrar',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Unidades da empresa'})).toBeVisible();
  await page.getByLabel('Nome',{exact:true}).fill(`Loja ${suffix}`);
@@ -45,7 +45,7 @@ test('J1-J3 real: cadastro, consumo, recarga, fator original e logout', async ({
  await expect(page.getByRole('region',{name:'Resultado salvo'})).toContainText('38,500 kgCO₂e');
  await page.reload();
  await page.getByLabel('Loja',{exact:true}).selectOption({label:`Loja ${suffix}`}, {timeout:10000});
- await page.getByRole('button',{name:/Eletricidade.*2025-10/}).click();
+ await page.getByRole('button',{name:/Eletricidade.*outubro de 2025/i}).click();
  await page.getByText('Rastreabilidade do cálculo', {exact:false}).click();
  await expect(page.getByRole('region',{name:'Resultado salvo'})).toContainText('v1');
  await expect(page.getByText(saved.criado_por_uid, {exact:true}).first()).toBeVisible();
@@ -62,7 +62,7 @@ test('J1-J3 real: cadastro, consumo, recarga, fator original e logout', async ({
  await page.screenshot({path:testInfo.outputPath('jornada-mobile.png'),fullPage:true});
  await page.getByRole('button',{name:'Sair',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Entrar no CarbonTrace'})).toBeVisible();
- await page.getByLabel('E-mail').fill(emailB); await page.getByLabel('Senha').fill(password); await page.getByRole('button',{name:'Entrar',exact:true}).click();
+ await page.getByLabel('E-mail').fill(emailB); await page.getByLabel('Senha', {exact:true}).fill(password); await page.getByRole('button',{name:'Entrar',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Coleta mensal'})).toBeVisible();
  await expect(page.getByText(`Loja ${suffix}`,{exact:true})).toHaveCount(0);
  const login=await request.post('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-carbontrace-key',{data:{email:emailB,password,returnSecureToken:true}});
@@ -71,22 +71,6 @@ test('J1-J3 real: cadastro, consumo, recarga, fator original e logout', async ({
  expect(denied.status()).toBe(404);
 });
 
-test('API indisponível oferece recuperação real', async ({page,request}) => {
- const args=['compose','-p','carbontrace-front-test','-f','docker-compose.yml','-f','compose.frontend-test.yml'];
- const stop=spawnSync('docker',[...args,'stop','backend'],{cwd:'..',encoding:'utf8',timeout:30000});
- expect(stop.status).toBe(0);
- try {
-  await page.goto('/entrar');
-  await expect(page.getByText('⚠ Indisponível',{exact:true})).toBeVisible({timeout:15000});
-  await expect(page.getByRole('button',{name:'Tentar novamente',exact:true})).toBeVisible();
- } finally {
-  const start=spawnSync('docker',[...args,'start','backend'],{cwd:'..',encoding:'utf8',timeout:30000});
-  expect(start.status).toBe(0);
- }
- await expect.poll(async()=> (await request.get('/api/readyz')).status(),{timeout:30000}).toBe(200);
- await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
- await expect(page.getByText('Pronta',{exact:true})).toBeVisible();
-});
 const j4Email = `front-j4-${suffix}@example.test`;
 
 test('J4 real: snapshots, totais, filtro regional e isolamento', async ({ page, request }, testInfo) => {
@@ -121,12 +105,12 @@ for index, region in enumerate(["DF", "DF", "GO"], start=1):
  const seeded = spawnSync('docker', [
   'compose', '-p', 'carbontrace-front-test', '-f', 'docker-compose.yml', '-f',
   'compose.frontend-test.yml', 'exec', '-T', 'backend', 'python', '-',
- ], { cwd: '..', input: fixture, encoding: 'utf8', timeout: 30000 });
- if (seeded.status !== 0) throw new Error(`Falha ao preparar cenário J4: ${seeded.stderr}`);
+ ], { cwd: '..', input: fixture, encoding: 'utf8', timeout: 60000 });
+ if (seeded.status !== 0) throw new Error(`Falha ao preparar cenário J4: ${seeded.error?.message || seeded.stderr}`);
 
  await page.goto('/dashboard');
  await page.getByLabel('E-mail').fill(j4Email);
- await page.getByLabel('Senha').fill(password);
+ await page.getByLabel('Senha', {exact:true}).fill(password);
  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
  await page.getByLabel('Competência').fill('2026-01');
  await expect(page.getByText(/Nenhum snapshot gerado/)).toBeVisible();
@@ -162,4 +146,21 @@ for index, region in enumerate(["DF", "DF", "GO"], start=1):
  const { idToken } = await login.json();
  const denied = await request.get('/api/v1/snapshots/2026-01_v001', { headers: { Authorization: `Bearer ${idToken}` } });
  expect(denied.status()).toBe(404);
+});
+
+test('API indisponível oferece recuperação real', async ({page,request}) => {
+ const args=['compose','-p','carbontrace-front-test','-f','docker-compose.yml','-f','compose.frontend-test.yml'];
+ const stop=spawnSync('docker',[...args,'stop','backend'],{cwd:'..',encoding:'utf8',timeout:60000});
+ expect(stop.status).toBe(0);
+ try {
+  await page.goto('/entrar');
+  await expect(page.getByText('⚠ Indisponível',{exact:true})).toBeVisible({timeout:15000});
+  await expect(page.getByRole('button',{name:'Tentar novamente',exact:true})).toBeVisible();
+ } finally {
+  const start=spawnSync('docker',[...args,'up','-d','--no-deps','--no-build','backend'],{cwd:'..',encoding:'utf8',timeout:60000});
+  expect(start.status, start.error?.message || start.stderr).toBe(0);
+ }
+ await expect.poll(async()=> (await request.get('/api/readyz')).status(),{timeout:60000}).toBe(200);
+ await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
+ await expect(page.getByText('Pronta',{exact:true})).toBeVisible();
 });
