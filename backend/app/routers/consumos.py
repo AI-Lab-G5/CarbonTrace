@@ -14,13 +14,21 @@ from app.dominio.erros import ErroDeDominio
 from app.dominio.numeros import como_texto
 from app.dominio.revisoes import (
     ATIVO,
+    CANCELADO,
     PRIMEIRA_REVISAO,
     LancamentoCancelado,
     MotivoObrigatorio,
     RevisaoDesatualizada,
     conferir_alteracao,
 )
-from app.models import Consumo, ConsumoEntrada, CorrecaoEntrada, Pagina, Revisao
+from app.models import (
+    CancelamentoEntrada,
+    Consumo,
+    ConsumoEntrada,
+    CorrecaoEntrada,
+    Pagina,
+    Revisao,
+)
 from app.services.autoria import marcar_atualizacao, marcar_criacao
 from app.services.fatores import fator_da_versao, fator_para
 from app.services.idempotencia import (
@@ -496,6 +504,97 @@ def corrigir(
         )
 
     return corrigido
+
+
+@router.post(
+    "/{consumo_id}/cancelar",
+    response_model=Consumo,
+    responses={409: {"description": "Revisao desatualizada ou ja cancelado"}},
+    summary="Cancelamento logico",
+    description=(
+        "Exige `motivo` e `revisao_base`. Grava a revisao N+1 com status "
+        "`cancelado`; nada e apagado. Cancelado nao volta a ser ativo nem "
+        "aceita correcao, e a combinacao unidade/competencia/fonte fica "
+        "reservada: um POST novo para ela da 409."
+    ),
+)
+def cancelar(
+    consumo_id: str,
+    entrada: CancelamentoEntrada,
+    identidade: Identidade = Depends(funcionario_atual),
+    idempotency_key: str | None = Header(default=None, alias=CABECALHO),
+) -> Consumo:
+    corpo = entrada.model_dump(mode="json")
+
+    chave = validar_chave(idempotency_key)
+    if chave:
+        anterior = buscar_idempotente(
+            identidade.tenant_id,
+            uid=identidade.uid,
+            operacao="cancelar_consumo",
+            recurso=consumo_id,
+            chave=chave,
+            payload=corpo,
+        )
+        if anterior:
+            return Consumo(**anterior["resposta"])
+
+    ref, _ = _buscar_consumo(identidade.tenant_id, consumo_id)
+
+    def gravar(transacao):
+        atual = ref.get(transaction=transacao).to_dict()
+
+        nova = conferir_alteracao(
+            status_atual=atual.get("status", ATIVO),
+            revisao_atual=atual.get("revisao_atual", PRIMEIRA_REVISAO),
+            revisao_base=entrada.revisao_base,
+            motivo=entrada.motivo,
+        )
+
+        # Os numeros nao mudam: a revisao de cancelamento guarda o que
+        # foi cancelado. Quem ler o historico ve exatamente o valor que
+        # deixou de contar.
+        dados = marcar_atualizacao(
+            {**atual, "status": CANCELADO, "revisao_atual": nova},
+            identidade.uid,
+            atual,
+        )
+
+        transacao.create(
+            ref.collection("revisoes").document(id_da_revisao(nova)),
+            documento_de_revisao(
+                dados,
+                numero=nova,
+                tipo="cancelamento",
+                status=CANCELADO,
+                motivo=entrada.motivo,
+                uid=identidade.uid,
+                instante=dados["atualizado_em"],
+            ),
+        )
+        transacao.set(ref, dados)
+        return dados
+
+    try:
+        dados = em_transacao(gravar)
+    except ErroDeDominio as erro:
+        raise _erro_de_alteracao(erro) from erro
+
+    cancelado = consumo_de_documento(consumo_id, dados)
+
+    if chave:
+        guardar_idempotente(
+            identidade.tenant_id,
+            uid=identidade.uid,
+            operacao="cancelar_consumo",
+            recurso=consumo_id,
+            chave=chave,
+            payload=corpo,
+            resposta=cancelado.model_dump(mode="json"),
+            status_code=200,
+        )
+
+    return cancelado
 
 
 @router.post("/{consumo_id}/recalculo", response_model=Consumo)

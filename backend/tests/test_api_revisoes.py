@@ -304,3 +304,78 @@ def test_correcao_idempotente_nao_cria_duas_revisoes(como_funcionario, consumo, 
     assert primeira.status_code == segunda.status_code == 200
     assert segunda.json() == primeira.json()
     assert len(_revisoes_gravadas(banco, consumo["id"])) == 2
+
+
+# --------------------------------------------------------------------
+# Cancelamento logico
+# --------------------------------------------------------------------
+
+
+def _cancelar(cliente, consumo_id, base=1, motivo="lancado na unidade errada"):
+    return cliente.post(
+        f"/v1/consumos/{consumo_id}/cancelar",
+        json={"motivo": motivo, "revisao_base": base},
+    )
+
+
+def test_cancelar_grava_revisao_com_status_cancelado(como_funcionario, consumo):
+    cancelado = _cancelar(como_funcionario, consumo["id"])
+    assert cancelado.status_code == 200
+    assert cancelado.json()["status"] == "cancelado"
+    assert cancelado.json()["revisao_atual"] == 2
+
+
+def test_cancelamento_nao_apaga_nada(como_funcionario, consumo):
+    """Logico: o lancamento e o historico continuam la."""
+    _cancelar(como_funcionario, consumo["id"])
+
+    lido = como_funcionario.get(f"/v1/consumos/{consumo['id']}")
+    assert lido.status_code == 200
+    assert lido.json()["emissao_kg_co2e"] == "63.900"
+
+    historico = como_funcionario.get(f"/v1/consumos/{consumo['id']}/revisoes").json()
+    revisoes = {r["revisao"]: r for r in historico["itens"]}
+    assert revisoes[1]["status"] == "ativo"
+    assert revisoes[2]["tipo"] == "cancelamento"
+    assert revisoes[2]["status"] == "cancelado"
+    assert revisoes[2]["emissao_kg_co2e"] == "63.900"
+    assert revisoes[2]["motivo"] == "lancado na unidade errada"
+
+
+def test_cancelado_nao_aceita_correcao(como_funcionario, consumo):
+    _cancelar(como_funcionario, consumo["id"])
+    recusada = _corrigir(como_funcionario, consumo["id"], base=2)
+    assert recusada.status_code == 409
+    assert "cancelado" in recusada.json()["detail"]
+
+
+def test_cancelado_nao_pode_ser_cancelado_de_novo(como_funcionario, consumo):
+    _cancelar(como_funcionario, consumo["id"])
+    assert _cancelar(como_funcionario, consumo["id"], base=2).status_code == 409
+
+
+def test_chave_de_cancelado_continua_reservada(como_funcionario, unidade, consumo):
+    """Cancelar nao libera a combinacao para um lancamento novo.
+
+    Se liberasse, cancelar e lancar de novo viraria um jeito de
+    contornar a correcao -- e o historico de revisoes da combinacao se
+    partiria em dois documentos sem ligacao entre si.
+    """
+    _cancelar(como_funcionario, consumo["id"])
+
+    novo = como_funcionario.post("/v1/consumos", json=_lancamento(unidade, "1500"))
+    assert novo.status_code == 409
+    assert "cancelado" in novo.json()["detail"]
+
+
+def test_cancelar_com_base_desatualizada_da_409(como_funcionario, consumo):
+    _corrigir(como_funcionario, consumo["id"], base=1)
+    assert _cancelar(como_funcionario, consumo["id"], base=1).status_code == 409
+
+
+def test_cancelar_exige_motivo(como_funcionario, consumo):
+    assert _cancelar(como_funcionario, consumo["id"], motivo="").status_code == 422
+
+
+def test_cancelar_de_outra_empresa_da_404(como_outra_empresa, consumo):
+    assert _cancelar(como_outra_empresa, consumo["id"]).status_code == 404
