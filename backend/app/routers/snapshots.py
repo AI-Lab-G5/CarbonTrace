@@ -33,7 +33,12 @@ from app.models import (
     SnapshotResumo,
 )
 from app.services.paginacao import LIMITE_MAXIMO, LIMITE_PADRAO, fatiar
-from app.services.snapshots import COLECAO, SUBCOLECAO_UNIDADES, gerar
+from app.services.snapshots import (
+    COLECAO,
+    SUBCOLECAO_UNIDADES,
+    gerar,
+    linha_elegivel,
+)
 
 router = APIRouter(prefix="/v1", tags=["agregados"])
 
@@ -117,22 +122,6 @@ def _linha_de(dados: dict) -> LinhaUnidade:
         coleta_completa=dados.get("coleta_completa", False),
         posicao=dados["posicao"],
     )
-
-
-def _elegivel(linha: dict) -> bool:
-    """Elegibilidade para a mediana, lida do que o snapshot gravou.
-
-    Snapshot do CP4 grava `coleta_completa` e a regra e a do CA-06:
-    ativa e com todas as fontes esperadas lancadas. Snapshot anterior
-    nao tem o campo; para ele vale a regra com que foi publicado (ativa
-    e com alguma fonte lancada) -- reler um relatorio antigo nao pode
-    mudar o ranking que ele mostrou.
-    """
-    if not linha["unidade_ativa"]:
-        return False
-    if "coleta_completa" in linha:
-        return bool(linha["coleta_completa"])
-    return linha["fontes_lancadas"] > 0
 
 
 # --------------------------------------------------------------------
@@ -292,7 +281,7 @@ def obter_comparacao(
             codigo=d.get("codigo"),
         )
         for d in (doc.to_dict() for doc in linhas)
-        if _elegivel(d)
+        if linha_elegivel(d)
     ]
 
     comparacao = comparar(elegiveis)

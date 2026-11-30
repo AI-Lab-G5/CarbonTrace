@@ -183,6 +183,22 @@ def ler_competencia(
     return lancamentos, list(cadastro.values()), itens
 
 
+def linha_elegivel(linha: dict) -> bool:
+    """Elegibilidade para a mediana, lida do que o snapshot gravou.
+
+    Snapshot do CP4 grava `coleta_completa` e a regra e a do CA-06:
+    ativa e com todas as fontes esperadas lancadas. Snapshot anterior
+    nao tem o campo; para ele vale a regra com que foi publicado (ativa
+    e com alguma fonte lancada) -- reler um relatorio antigo nao pode
+    mudar o ranking que ele mostrou.
+    """
+    if not linha["unidade_ativa"]:
+        return False
+    if "coleta_completa" in linha:
+        return bool(linha["coleta_completa"])
+    return linha["fontes_lancadas"] > 0
+
+
 def ultimo_snapshot(tenant_id: str, competencia: str):
     """O snapshot vigente da competencia: a maior versao gravada.
 
