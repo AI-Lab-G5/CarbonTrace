@@ -65,11 +65,12 @@ def consumo_de_documento(doc_id: str, dados: dict) -> Consumo:
     )
 
 
-def resultado_de_consumo(consumo: Consumo) -> Resultado:
+def resultado_de_consumo(consumo: Consumo | Revisao) -> Resultado:
     """Reconstroi o resultado do dominio a partir do que foi gravado.
 
-    Usado pelo recalculo: o dominio so sabe lidar com Resultado, e o
-    que vem do banco e um Consumo.
+    Usado pelo recalculo: o dominio so sabe lidar com Resultado. Serve
+    para o lancamento atual e para qualquer revisao, porque toda revisao
+    guarda os mesmos campos numericos do lancamento.
     """
     return Resultado(
         quantidade_informada=consumo.quantidade_informada,

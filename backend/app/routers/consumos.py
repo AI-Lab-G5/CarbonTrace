@@ -597,28 +597,47 @@ def cancelar(
     return cancelado
 
 
-@router.post("/{consumo_id}/recalculo", response_model=Consumo)
+@router.post(
+    "/{consumo_id}/recalculo",
+    response_model=Consumo | Revisao,
+    summary="Refaz a conta e confere contra o gravado",
+    description=(
+        "Sem `revisao`: confere o lancamento atual e devolve o Consumo. "
+        "Com `revisao=N`: confere aquela revisao historica -- inclusive "
+        "anterior a uma correcao ou a um cancelamento -- e devolve a "
+        "Revisao. Usa sempre a versao de fator registrada; divergencia "
+        "e defeito do motor e responde 500."
+    ),
+)
 def conferir_recalculo(
     consumo_id: str,
+    revisao: int | None = Query(default=None, ge=1),
     identidade: Identidade = Depends(funcionario_atual),
-) -> Consumo:
-    """Refaz a conta com o fator original e confere contra o gravado.
+) -> Consumo | Revisao:
+    """Prova executavel de que o numero e reproduzivel.
 
-    Prova do CA-03, disponivel para auditoria: mesmo que uma versao nova
-    de fatores tenha sido publicada, este endpoint usa a versao que o
-    lancamento registrou. O valor tem de bater com o guardado -- se
-    divergir, ha defeito no motor de calculo, e 500 e a resposta certa
-    porque o erro e nosso, nao de quem chamou.
+    Mesmo que uma versao nova de fatores tenha sido publicada, usa a
+    versao que o lancamento (ou a revisao) registrou. O valor tem de
+    bater com o guardado -- se divergir, ha defeito no motor de calculo,
+    e 500 e a resposta certa porque o erro e nosso, nao de quem chamou.
     """
-    doc = colecao_do_tenant(identidade.tenant_id, "consumos").document(consumo_id).get()
-    if not doc.exists:
-        raise HTTPException(status_code=404, detail="Consumo nao encontrado.")
+    ref, doc = _buscar_consumo(identidade.tenant_id, consumo_id)
 
-    gravado = consumo_de_documento(doc.id, doc.to_dict())
+    if revisao is None:
+        alvo = consumo_de_documento(doc.id, doc.to_dict())
+    else:
+        rev_doc = ref.collection("revisoes").document(id_da_revisao(revisao)).get()
+        if not rev_doc.exists:
+            raise HTTPException(
+                status_code=404, detail=f"Revisao {revisao} nao encontrada."
+            )
+        alvo = revisao_de_documento(rev_doc.to_dict())
+
+    gravado = resultado_de_consumo(alvo)
 
     try:
-        fator = fator_da_versao(gravado.fonte_id, gravado.fator_versao)
-        refeito = recalcular(resultado_de_consumo(gravado), fator)
+        fator = fator_da_versao(doc.to_dict()["fonte_id"], gravado.fator_versao)
+        refeito = recalcular(gravado, fator)
     except ErroDeDominio as erro:
         raise _erro_422(erro) from erro
 
@@ -631,4 +650,4 @@ def conferir_recalculo(
             ),
         )
 
-    return gravado
+    return alvo

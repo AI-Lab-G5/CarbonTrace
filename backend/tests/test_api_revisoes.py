@@ -379,3 +379,61 @@ def test_cancelar_exige_motivo(como_funcionario, consumo):
 
 def test_cancelar_de_outra_empresa_da_404(como_outra_empresa, consumo):
     assert _cancelar(como_outra_empresa, consumo["id"]).status_code == 404
+
+
+# --------------------------------------------------------------------
+# Recalculo de revisao historica
+# --------------------------------------------------------------------
+
+
+def _recalcular(cliente, consumo_id, revisao=None):
+    url = f"/v1/consumos/{consumo_id}/recalculo"
+    if revisao is not None:
+        url += f"?revisao={revisao}"
+    return cliente.post(url)
+
+
+def test_recalcula_a_revisao_anterior_a_correcao(como_funcionario, consumo):
+    """O numero de antes da correcao continua reproduzivel."""
+    _corrigir(como_funcionario, consumo["id"], "1000")
+
+    antes = _recalcular(como_funcionario, consumo["id"], revisao=1)
+    assert antes.status_code == 200
+    assert antes.json()["revisao"] == 1
+    assert antes.json()["emissao_kg_co2e"] == "63.900"
+
+    depois = _recalcular(como_funcionario, consumo["id"], revisao=2)
+    assert depois.json()["emissao_kg_co2e"] == "42.600"
+
+
+def test_recalcula_revisao_de_lancamento_cancelado(como_funcionario, consumo):
+    _cancelar(como_funcionario, consumo["id"])
+    for numero in (1, 2):
+        assert _recalcular(como_funcionario, consumo["id"], revisao=numero).status_code == 200
+
+
+def test_recalculo_sem_revisao_confere_o_atual(como_funcionario, consumo):
+    _corrigir(como_funcionario, consumo["id"], "1000")
+    atual = _recalcular(como_funcionario, consumo["id"])
+    assert atual.status_code == 200
+    assert atual.json()["revisao_atual"] == 2
+    assert atual.json()["emissao_kg_co2e"] == "42.600"
+
+
+def test_revisao_inexistente_da_404(como_funcionario, consumo):
+    assert _recalcular(como_funcionario, consumo["id"], revisao=9).status_code == 404
+
+
+def test_recalculo_divergente_e_500(como_funcionario, consumo, banco):
+    """Se alguem adulterar o numero gravado de uma revisao, o recalculo denuncia."""
+    _corrigir(como_funcionario, consumo["id"], "1000")
+    revisoes = (
+        banco.collection("tenants").document("empresa-a").collection("consumos")
+        .document(consumo["id"]).collection("revisoes")
+    )
+    adulterada = revisoes.document("0001").get().to_dict()
+    adulterada["emissao_kg_co2e"] = "99.999"
+    revisoes.document("0001").set(adulterada)
+
+    assert _recalcular(como_funcionario, consumo["id"], revisao=1).status_code == 500
+    assert _recalcular(como_funcionario, consumo["id"], revisao=2).status_code == 200
