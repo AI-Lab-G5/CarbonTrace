@@ -17,7 +17,12 @@ from fastapi.testclient import TestClient
 ROTAS_PROTEGIDAS = [
     ("GET", "/v1/unidades", None),
     ("GET", "/v1/unidades/abc123", None),
-    ("POST", "/v1/unidades", {"nome": "Loja", "cidade": "Brasilia", "uf": "DF"}),
+    (
+        "POST",
+        "/v1/unidades",
+        {"codigo": "l1", "nome": "Loja", "cidade": "Brasilia", "uf": "DF"},
+    ),
+    ("PATCH", "/v1/unidades/abc123", {"ativa": False}),
     ("GET", "/v1/fontes", None),
     ("GET", "/v1/fontes/versoes", None),
     ("GET", "/v1/fontes/versoes/v1", None),

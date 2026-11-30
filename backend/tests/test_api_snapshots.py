@@ -15,7 +15,13 @@ EMISSAO_1500_KWH = "63.900"
 
 def _criar_unidade(cliente, nome, uf="DF"):
     resposta = cliente.post(
-        "/v1/unidades", json={"nome": nome, "cidade": "Brasilia", "uf": uf}
+        "/v1/unidades",
+        json={
+            "codigo": nome.lower().replace(" ", "-"),
+            "nome": nome,
+            "cidade": "Brasilia",
+            "uf": uf,
+        },
     )
     assert resposta.status_code == 201
     return resposta.json()["id"]

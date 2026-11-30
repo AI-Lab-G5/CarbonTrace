@@ -4,7 +4,7 @@ Jornadas 2 e 3: registrar consumo validado e calcular a emissao com o
 fator versionado da competencia.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 
 from app.auth import Identidade, funcionario_atual
 from app.db import colecao_do_tenant
@@ -13,6 +13,16 @@ from app.dominio.erros import ErroDeDominio
 from app.models import Consumo, ConsumoEntrada, Pagina
 from app.services.autoria import marcar_atualizacao
 from app.services.fatores import fator_da_versao, fator_para
+from app.services.idempotencia import (
+    CABECALHO,
+    validar_chave,
+)
+from app.services.idempotencia import (
+    buscar as buscar_idempotente,
+)
+from app.services.idempotencia import (
+    guardar as guardar_idempotente,
+)
 from app.services.paginacao import LIMITE_MAXIMO, LIMITE_PADRAO, fatiar
 from app.services.persistencia import (
     consumo_de_documento,
@@ -38,6 +48,42 @@ def _erro_422(erro: ErroDeDominio) -> HTTPException:
          status_code=422,
         detail=erro.mensagem(),
     )
+
+
+def _conferir_que_aceita_lancamento(unidade: dict, fonte_id: str) -> None:
+    """Bloqueia lancamento novo em loja desativada (CA-01 da #48).
+
+    409 e nao 422: o corpo do pedido esta correto, o que nao esta e o
+    estado do cadastro. 422 diria ao usuario que ele digitou algo
+    errado, e ele nao digitou.
+
+    Desativar nao apaga historico: os lancamentos antigos continuam
+    sendo lidos, recalculados e somados nos totais. O que a desativacao
+    impede e o que vem depois dela.
+    """
+    if not unidade.get("ativa", True):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"A unidade '{unidade.get('codigo', '')}' esta desativada e "
+                "nao aceita lancamento novo. O historico dela continua "
+                "disponivel."
+            ),
+        )
+
+    # fontes_esperadas vazia nao bloqueia nada: ha unidades cadastradas
+    # antes deste campo existir, e recusar o lancamento delas seria
+    # transformar uma melhoria de cadastro numa parada de operacao.
+    esperadas = unidade.get("fontes_esperadas") or []
+    if esperadas and fonte_id not in esperadas:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"A fonte '{fonte_id}' nao esta entre as fontes esperadas "
+                f"desta unidade ({', '.join(sorted(esperadas))}). Ajuste o "
+                "cadastro em PATCH /v1/unidades/{id} antes de lancar."
+            ),
+        )
 
 
 @router.get("", response_model=Pagina[Consumo])
@@ -86,12 +132,27 @@ def obter(
 def registrar(
     entrada: ConsumoEntrada,
     identidade: Identidade = Depends(funcionario_atual),
+    idempotency_key: str | None = Header(default=None, alias=CABECALHO),
 ) -> Consumo:
     """Grava ou atualiza um lancamento, ja calculado.
 
     PUT e nao POST porque a operacao e idempotente: o mesmo pedido
     repetido leva ao mesmo estado, sem lancamento duplicado.
     """
+    corpo = entrada.model_dump(mode="json")
+    chave = validar_chave(idempotency_key)
+    if chave:
+        anterior = buscar_idempotente(
+            identidade.tenant_id,
+            uid=identidade.uid,
+            operacao="registrar_consumo",
+            recurso=_chave_natural(entrada),
+            chave=chave,
+            payload=corpo,
+        )
+        if anterior:
+            return Consumo(**anterior["resposta"])
+
     unidade = (
         colecao_do_tenant(identidade.tenant_id, "unidades")
         .document(entrada.unidade_id)
@@ -99,6 +160,8 @@ def registrar(
     )
     if not unidade.exists:
         raise HTTPException(status_code=404, detail="Unidade nao encontrada.")
+
+    _conferir_que_aceita_lancamento(unidade.to_dict(), entrada.fonte_id)
 
     try:
         fator = fator_para(entrada.fonte_id, entrada.competencia)
@@ -121,7 +184,21 @@ def registrar(
     )
     ref.set(dados)
 
-    return consumo_de_documento(doc_id, dados)
+    gravado = consumo_de_documento(doc_id, dados)
+
+    if chave:
+        guardar_idempotente(
+            identidade.tenant_id,
+            uid=identidade.uid,
+            operacao="registrar_consumo",
+            recurso=doc_id,
+            chave=chave,
+            payload=corpo,
+            resposta=gravado.model_dump(mode="json"),
+            status_code=200,
+        )
+
+    return gravado
 
 
 @router.post("/{consumo_id}/recalculo", response_model=Consumo)

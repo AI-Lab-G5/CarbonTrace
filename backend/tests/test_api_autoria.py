@@ -17,7 +17,13 @@ UID_COLEGA_A = "carlos"
 
 def _criar_unidade(cliente, nome="Loja Asa Norte"):
     resposta = cliente.post(
-        "/v1/unidades", json={"nome": nome, "cidade": "Brasilia", "uf": "DF"}
+        "/v1/unidades",
+        json={
+            "codigo": nome.lower().replace(" ", "-"),
+            "nome": nome,
+            "cidade": "Brasilia",
+            "uf": "DF",
+        },
     )
     assert resposta.status_code == 201
     return resposta.json()
@@ -75,6 +81,7 @@ def test_autoria_enviada_pelo_cliente_e_descartada(como_funcionario):
     resposta = como_funcionario.post(
         "/v1/unidades",
         json={
+            "codigo": "loja-falsa",
             "nome": "Loja Falsa",
             "cidade": "Brasilia",
             "uf": "DF",

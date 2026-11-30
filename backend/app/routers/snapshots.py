@@ -31,15 +31,10 @@ from app.models import (
     SnapshotGerado,
     SnapshotResumo,
 )
-from app.services.paginacao import fatiar
+from app.services.paginacao import LIMITE_MAXIMO, LIMITE_PADRAO, fatiar
 from app.services.snapshots import COLECAO, SUBCOLECAO_UNIDADES, gerar
 
 router = APIRouter(prefix="/v1", tags=["agregados"])
-
-# CA-07 fixa a paginacao das consultas de agregado em 20 por padrao e
-# 100 no maximo -- mais apertado que o 50/200 das listas do CP2.
-LIMITE_PADRAO = 20
-LIMITE_MAXIMO = 100
 
 
 def _resumo_de(doc_id: str, dados: dict) -> SnapshotResumo:
