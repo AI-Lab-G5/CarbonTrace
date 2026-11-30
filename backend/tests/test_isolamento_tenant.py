@@ -168,3 +168,44 @@ def test_nao_cancela_lancamento_alheio(
     )
     assert resposta.status_code == 404
     assert como_funcionario.get(f"/v1/consumos/{consumo_da_empresa_a}").json()["status"] == "ativo"
+
+
+# --------------------------------------------------------------------
+# Onboarding e empresas (CA-06 da #48)
+# --------------------------------------------------------------------
+
+
+def test_acesso_devolve_a_empresa_de_quem_chama(como_funcionario, como_outra_empresa):
+    from tests.conftest import TENANT_A, TENANT_B
+
+    assert como_funcionario.get("/v1/onboarding/acesso").json()["tenant_id"] == TENANT_A
+    assert como_outra_empresa.get("/v1/onboarding/acesso").json()["tenant_id"] == TENANT_B
+
+
+def test_consulta_de_empresa_nao_expoe_dado_de_outra(como_funcionario, como_outra_empresa):
+    """A consulta por codigo e aberta a quem esta autenticado (a tela de
+    cadastro precisa dela), mas devolve so codigo e nome -- nada do que
+    a empresa lancou."""
+    from app.db import colecao_global
+    from tests.conftest import TENANT_A
+
+    unidade = como_funcionario.post(
+        "/v1/unidades",
+        json={"codigo": "loja-1", "nome": "Loja", "cidade": "Brasilia", "uf": "DF"},
+    ).json()["id"]
+    como_funcionario.post(
+        "/v1/consumos",
+        json={
+            "unidade_id": unidade,
+            "competencia": "2026-01",
+            "fonte_id": "eletricidade",
+            "quantidade": "1500",
+            "unidade_medida": "kWh",
+        },
+    )
+    colecao_global("empresas").document(TENANT_A).set({"codigo": TENANT_A, "nome": "Empresa A"})
+
+    resposta = como_outra_empresa.get(f"/v1/empresas/{TENANT_A}")
+    assert resposta.status_code == 200
+    extras = set(resposta.json()) - {"codigo", "nome"}
+    assert all(campo.startswith(("criado_", "atualizado_")) for campo in extras), extras
