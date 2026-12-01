@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import type { User } from 'firebase/auth';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { ApiError, request } from '../src/api';
@@ -14,24 +15,45 @@ const user = { getIdToken: async () => 'test-token' } as unknown as User;
 const first = '2026-01_v001';
 const latest = {
   id: first, versao: 1, competencia: '2026-01', total_kg_co2e: '400.000',
-  por_regiao: [{ regiao: 'DF', emissao_kg_co2e: '200' }, { regiao: 'GO', emissao_kg_co2e: '200' }],
+  por_regiao: [{ regiao: 'Centro-Oeste', emissao_kg_co2e: '200' }, { regiao: 'Sudeste', emissao_kg_co2e: '200' }],
   por_escopo: [{ escopo: '2', emissao_kg_co2e: '400' }],
 };
 const unit = {
-  unidade_id: 'u1', unidade_nome: 'Loja Centro', regiao: 'DF', posicao: 2,
+  unidade_id: 'u1', unidade_nome: 'Loja Centro', regiao: 'Centro-Oeste', posicao: 2,
   fontes_lancadas: 1, unidade_ativa: true, emissao_kg_co2e: '100',
 };
 const comparison = {
   disponivel: true, motivo: null, mediana_kg_co2e: '100', elegiveis: 3,
   linhas: [{ unidade_id: 'u1', alerta: false, desvio_percentual: '50.000' }],
 };
-function setup() {
-  render(<DashboardPage user={user} expired={vi.fn()}/>);
+function setup(path = '/dashboard') {
+  render(<MemoryRouter initialEntries={[path]}><DashboardPage user={user} expired={vi.fn()}/></MemoryRouter>);
   const month = screen.getByLabelText('Competência');
-  fireEvent.change(month, { target: { value: '2026-01' } });
+  if (!month.getAttribute('value')) fireEvent.change(month, { target: { value: '2026-01' } });
   return month;
 }
 beforeEach(() => { api.mockReset(); });
+
+test('gera o snapshot da competência com a sessão ativa e seleciona a versão salva', async () => {
+  api.mockImplementation(async (path, _token, options) => {
+    if (path === '/v1/snapshots' && options?.method === 'POST') return { criado: true, snapshot: latest };
+    if (path.startsWith('/v1/snapshots?')) return { itens: [latest], proximo_cursor: null };
+    if (path.startsWith('/v1/agregados')) throw new ApiError(404, 'Nenhum snapshot');
+    if (path === `/v1/snapshots/${first}`) return latest;
+    if (path.endsWith('/comparacao')) return comparison;
+    if (path.includes('/unidades?')) return { itens: [unit], proximo_cursor: null };
+    throw new Error('Rota inesperada');
+  });
+  setup();
+  await screen.findByText(/Nenhum snapshot gerado/);
+  fireEvent.click(screen.getByRole('button', { name: 'Gerar/Atualizar snapshot' }));
+  expect(await screen.findByText('Snapshot gerado.')).toBeVisible();
+  await waitFor(() => expect(screen.getByLabelText('Snapshot')).toHaveValue(first));
+  expect(api).toHaveBeenCalledWith('/v1/snapshots', 'test-token', expect.objectContaining({
+    method: 'POST', body: '{"competencia":"2026-01"}',
+  }));
+  expect(await screen.findByText('Total do recorte')).toBeVisible();
+});
 
 test('consulta agregado, versão, comparação e páginas sem recalcular os totais', async () => {
   api.mockImplementation(async path => {
@@ -58,16 +80,19 @@ test('consulta agregado, versão, comparação e páginas sem recalcular os tota
   expect(screen.getByText('Total do recorte').parentElement).toHaveTextContent('400,000 kgCO₂e');
   expect(screen.getByText('Mediana').parentElement).toHaveTextContent('100,000 kgCO₂e');
   expect(listSection.getByText(/Sem alerta.*50,000%/)).toBeVisible();
-  fireEvent.change(screen.getByLabelText('Região'), { target: { value: 'DF' } });
+  fireEvent.change(screen.getByLabelText('Região'), { target: { value: 'Centro-Oeste' } });
   fireEvent.click(await screen.findByRole('button', { name: 'Próxima página de unidades' }));
   expect(await screen.findByText('0,000 kgCO₂e')).toBeVisible();
   expect(screen.queryByText('Coleta ausente')).not.toBeInTheDocument();
   expect(screen.getByText('Total do recorte').parentElement).toHaveTextContent('400,000 kgCO₂e');
-  expect(api).toHaveBeenCalledWith(`/v1/snapshots/${first}/unidades?limite=20&regiao=DF&cursor=u1`, 'test-token', expect.anything());
+  expect(api).toHaveBeenCalledWith(`/v1/snapshots/${first}/unidades?limite=20&regiao=Centro-Oeste&cursor=u1`, 'test-token', expect.anything());
   fireEvent.click(screen.getByRole('button', { name: 'Filtrar unidade Loja Sul' }));
   expect(await screen.findByText(/Fontes faltantes: Diesel/)).toBeVisible();
-  expect(api).toHaveBeenCalledWith(`/v1/snapshots/${first}/unidades?limite=20&regiao=DF&unidade_id=u2`, 'test-token', expect.anything());
+  expect(api).toHaveBeenCalledWith(`/v1/snapshots/${first}/unidades?limite=20&regiao=Centro-Oeste&unidade_id=u2`, 'test-token', expect.anything());
   expect(screen.getByRole('button', { name: 'Limpar filtro de unidade' })).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Unidades por página'), { target: { value: '100' } });
+  await waitFor(() => expect(api).toHaveBeenCalledWith(`/v1/snapshots/${first}/unidades?limite=100&regiao=Centro-Oeste&unidade_id=u2`, 'test-token', expect.anything()));
+  expect(screen.getByText('Total do recorte').parentElement).toHaveTextContent('400,000 kgCO₂e');
   fireEvent.change(screen.getByLabelText('Snapshot'), { target: { value: first } });
   await waitFor(() => expect(api).toHaveBeenCalledWith(`/v1/snapshots/${first}`, 'test-token', expect.anything()));
   expect(api.mock.calls.every(call => !call[2]?.method)).toBe(true);
@@ -89,4 +114,19 @@ test('descarta resposta tardia quando troca de competência', async () => {
   expect(month).toHaveValue('2026-02');
   const oldRequest = api.mock.calls.find(([path]) => path.includes('/agregados?competencia=2026-01'));
   expect(oldRequest?.[2]?.signal?.aborted).toBe(true);
+});
+test('restaura o snapshot escolhido e o recorte diretamente da URL', async () => {
+  api.mockImplementation(async path => {
+    if (path.startsWith('/v1/snapshots?')) return { itens: [latest], proximo_cursor: null };
+    if (path === `/v1/snapshots/${first}`) return latest;
+    if (path.endsWith('/comparacao')) return { ...comparison, disponivel: false, motivo: 'Menos de três unidades elegíveis' };
+    if (path.includes('/unidades?')) return { itens: [unit], proximo_cursor: null };
+    throw new Error('Rota inesperada');
+  });
+  setup(`/dashboard?competencia=2026-01&snapshot=${first}&regiao=Centro-Oeste&unidade=u1`);
+  expect(await screen.findByText(/Menos de três unidades elegíveis/)).toBeVisible();
+  expect(screen.getByText('Total do recorte').parentElement).toHaveTextContent('400,000 kgCO₂e');
+  expect(screen.getByLabelText('Snapshot')).toHaveValue(first);
+  expect(screen.getByLabelText('Região')).toHaveValue('Centro-Oeste');
+  expect(api).toHaveBeenCalledWith(`/v1/snapshots/${first}/unidades?limite=20&regiao=Centro-Oeste&unidade_id=u1`, 'test-token', expect.anything());
 });

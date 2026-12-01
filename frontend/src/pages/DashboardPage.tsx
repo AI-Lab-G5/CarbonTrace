@@ -1,14 +1,21 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { useNavigationType, useSearchParams } from 'react-router';
 import type { User } from 'firebase/auth';
 import { ApiError, request } from '@/api';
 import { FormFeedback } from '@/components/FormFeedback';
 import { DashboardFilters, DashboardPanel, type Selection } from '@/components/dashboard/DashboardPanel';
-import type { Pagina } from '@/types/api';
-import type { Snapshot, SnapshotSummary, SnapshotComparison, SnapshotUnit } from '@/types/dashboard';
+import type { Pagina, Snapshot, SnapshotSummary, SnapshotComparison, SnapshotUnit } from '@/types/api';
 import { formatDecimal } from '@/utils/decimal';
 import { periodName, sourceName } from '@/utils/presentation';
 
-const pageSize = '20';
+type PageSize = '20' | '100';
+
+function PageSizeControl({ value, onChange, label }: { value: PageSize; onChange: (value: PageSize) => void; label: string }) {
+  return <label>{label}<select value={value} onChange={event => onChange(event.target.value === '100' ? '100' : '20')}>
+    <option value="20">20</option>
+    <option value="100">100</option>
+  </select></label>;
+}
 const initialSelection: Selection = { month: '', unit: '', region: '', snapshot: '' };
 const regionName = (region: string) => region === '--' ? 'Sem região / UF pendente' : region;
 
@@ -44,7 +51,37 @@ function useDashboardQuery<T>(path: string, read: ReadApi, allowMissing = false)
 type ReadApi = <T>(path: string, signal: AbortSignal) => Promise<T>;
 
 export function DashboardPage({ user, expired }: { user: User; expired: () => void }) {
-  const [month, setMonth] = useState('');
+  const [urlParams, setUrlParams] = useSearchParams();
+  const navigation = useNavigationType();
+  const [params, setParams] = useState(urlParams);
+  const [lastExternal, setLastExternal] = useState(urlParams);
+  if (navigation !== 'REPLACE' && urlParams !== lastExternal) {
+    setLastExternal(urlParams);
+    setParams(urlParams);
+  }
+
+  function updateParams(next: URLSearchParams) {
+    setParams(next);
+    setUrlParams(next, { replace: true });
+  }
+  const month = params.get('competencia') ?? '';
+  const snapshot = params.get('snapshot') ?? '';
+  const region = params.get('regiao') ?? '';
+  const unit = params.get('unidade') ?? '';
+
+  function selectMonth(value: string) {
+    updateParams(new URLSearchParams(value ? { competencia: value } : {}));
+  }
+  function selectSnapshot(value: string) {
+    updateParams(new URLSearchParams(value ? { competencia: month, snapshot: value } : { competencia: month }));
+  }
+  function selectFilter(name: 'regiao' | 'unidade', value: string) {
+    const next = new URLSearchParams(params);
+    if (name === 'regiao') next.delete('unidade');
+    if (value) next.set(name, value);
+    else next.delete(name);
+    updateParams(next);
+  }
   const read = useCallback<ReadApi>(async (path, signal) => {
     try {
       return await request(path, await user.getIdToken(), { signal });
@@ -55,15 +92,19 @@ export function DashboardPage({ user, expired }: { user: User; expired: () => vo
   }, [user, expired]);
   return <>
     <section className="card">
-      <DashboardFilters value={{ ...initialSelection, month }} onChange={value => setMonth(value.month)}/>
+      <DashboardFilters value={{ ...initialSelection, month }} onChange={value => selectMonth(value.month)}/>
       {!month && <p>Escolha a competência para consultar os snapshots da sua empresa.</p>}
     </section>
-    {month && <DashboardMonth key={month} month={month} read={read} user={user} expired={expired}/>}
+    {month && <DashboardMonth key={month} month={month} read={read} user={user} expired={expired}
+      selection={{ month, snapshot, region, unit }} onSnapshot={selectSnapshot} onFilter={selectFilter}/>}
   </>;
 }
 
-function DashboardMonth({ month, read, user, expired }: { month: string; read: ReadApi; user: User; expired: () => void }) {
-  const [snapshot, setSnapshot] = useState('');
+function DashboardMonth({ month, read, user, expired, selection, onSnapshot, onFilter }: {
+  month: string; read: ReadApi; user: User; expired: () => void; selection: Selection;
+  onSnapshot: (id: string) => void; onFilter: (name: 'regiao' | 'unidade', value: string) => void;
+}) {
+  const [listSize, setListSize] = useState<PageSize>('20');
   const [listCursor, setListCursor] = useState('');
   const [generation, setGeneration] = useState(0);
   const [generationError, setGenerationError] = useState('');
@@ -86,7 +127,7 @@ function DashboardMonth({ month, read, user, expired }: { month: string; read: R
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
-      setSnapshot(response.snapshot.id);
+      onSnapshot(response.snapshot.id);
       setListCursor('');
       setGeneration(value => value + 1);
       setGenerationMessage(response.criado ? 'Snapshot gerado.' : 'Snapshot existente reutilizado.');
@@ -104,20 +145,21 @@ function DashboardMonth({ month, read, user, expired }: { month: string; read: R
 
   return <>
     <section className="card" aria-label="Versões do consolidado">
-      <SnapshotPicker key={JSON.stringify([listCursor, generation])} month={month} read={read} cursor={listCursor}
-        snapshot={snapshot} onSelect={setSnapshot} onPage={setListCursor}/>
+      <SnapshotPicker key={JSON.stringify([listCursor, listSize, generation])} month={month} read={read} cursor={listCursor}
+        snapshot={selection.snapshot} onSelect={onSnapshot} onPage={setListCursor} pageSize={listSize}/>
+      <PageSizeControl label="Snapshots por página" value={listSize} onChange={value => { setListSize(value); setListCursor(''); }}/>
       <button className="btn ghost" type="button" disabled={generating} onClick={() => void generate()}>
-        {generating ? 'Gerando snapshot…' : 'Gerar snapshot da competência'}
+        {generating ? 'Gerando snapshot…' : 'Gerar/Atualizar snapshot'}
       </button>
       {generationMessage && <p role="status">{generationMessage}</p>}
       <FormFeedback message={generationError}/>
     </section>
-    <SnapshotResult key={JSON.stringify([snapshot, generation])} month={month} snapshotId={snapshot} read={read}/>
+    <SnapshotResult key={JSON.stringify([selection.snapshot, generation])} selection={selection} read={read} onFilter={onFilter}/>
   </>;
 }
 
-function SnapshotPicker({ month, read, cursor, snapshot, onSelect, onPage }: {
-  month: string; read: ReadApi; cursor: string; snapshot: string;
+function SnapshotPicker({ month, read, cursor, snapshot, onSelect, onPage, pageSize }: {
+  month: string; read: ReadApi; cursor: string; snapshot: string; pageSize: PageSize;
   onSelect: (id: string) => void; onPage: (cursor: string) => void;
 }) {
   const params = new URLSearchParams({ competencia: month, limite: pageSize });
@@ -125,7 +167,7 @@ function SnapshotPicker({ month, read, cursor, snapshot, onSelect, onPage }: {
   const { result, retry } = useDashboardQuery<Pagina<SnapshotSummary>>(`/v1/snapshots?${params}`, read);
   const options = result.phase === 'ready' ? result.data?.itens ?? [] : [];
   return <>
-    <label>Snapshot<select value={snapshot} onChange={event => onSelect(event.target.value)}>
+    <label>Snapshot<select aria-label="Snapshot" value={snapshot} onChange={event => onSelect(event.target.value)}>
       <option value="">Versão mais recente</option>
       {snapshot && !options.some(item => item.id === snapshot) && <option value={snapshot}>{snapshot}</option>}
       {options.map(item => <option key={item.id} value={item.id}>Versão {item.versao} · {item.id}</option>)}
@@ -140,25 +182,30 @@ function SnapshotPicker({ month, read, cursor, snapshot, onSelect, onPage }: {
   </>;
 }
 
-function SnapshotResult({ month, snapshotId, read }: { month: string; snapshotId: string; read: ReadApi }) {
+function SnapshotResult({ selection, read, onFilter }: {
+  selection: Selection; read: ReadApi; onFilter: (name: 'regiao' | 'unidade', value: string) => void;
+}) {
+  const { month, snapshot: snapshotId, region, unit } = selection;
   const path = snapshotId ? `/v1/snapshots/${encodeURIComponent(snapshotId)}` : `/v1/agregados?${new URLSearchParams({ competencia: month })}`;
   const { result, retry } = useDashboardQuery<Snapshot>(path, read, !snapshotId);
-  const [region, setRegion] = useState('');
   if (result.phase === 'error') return <section className="card"><FormFeedback message={result.message} retry={retry}/></section>;
   if (result.phase === 'loading') return <section className="card"><DashboardPanel state={{ kind: 'loading' }} retry={retry}/></section>;
-  if (!result.data) return <section className="card"><p role="status">Nenhum snapshot gerado para esta competência. Use “Gerar snapshot da competência” para criar o consolidado.</p></section>;
+  if (!result.data) return <section className="card"><p role="status">Nenhum snapshot gerado para esta competência. Use “Gerar/Atualizar snapshot” para criar o consolidado.</p></section>;
   const snapshot = result.data;
   return <section className="card">
-    <label>Região<select value={region} onChange={event => setRegion(event.target.value)}>
+    <label>Região<select value={region} onChange={event => onFilter('regiao', event.target.value)}>
       <option value="">Todas as regiões</option>
       {(snapshot.regioes_disponiveis ?? snapshot.por_regiao.map(item => item.regiao)).map(value => <option key={value} value={value}>{regionName(value)}</option>)}
     </select></label>
     <p className="nota">Os filtros alteram as linhas de unidades. Totais e mediana abrangem o snapshot inteiro.</p>
-    <SnapshotData key={snapshot.id} snapshot={snapshot} read={read} region={region}/>
+    {snapshot.tem_fator_preliminar && <p className="nota">O snapshot usa fator de emissão preliminar.</p>}
+    <SnapshotData key={snapshot.id} snapshot={snapshot} read={read} region={region} unit={unit} onUnit={value => onFilter('unidade', value)}/>
   </section>;
 }
 
-function SnapshotData({ snapshot, region, read }: { snapshot: Snapshot; region: string; read: ReadApi }) {
+function SnapshotData({ snapshot, region, read, unit, onUnit }: {
+  snapshot: Snapshot; region: string; read: ReadApi; unit: string; onUnit: (id: string) => void;
+}) {
   const base = `/v1/snapshots/${encodeURIComponent(snapshot.id)}`;
   const { result, retry } = useDashboardQuery<SnapshotComparison>(`${base}/comparacao`, read);
   const comparison = result.phase === 'ready' ? result.data : null;
@@ -178,36 +225,33 @@ function SnapshotData({ snapshot, region, read }: { snapshot: Snapshot; region: 
       units: [], pending: [],
     } }} retry={retry} summaryOnly/>
     {result.phase === 'error' && <FormFeedback message={result.message} retry={retry}/>}
-    <SnapshotUnits key={region} base={base} region={region} read={read} comparison={comparison}/>
+    <SnapshotUnits key={JSON.stringify([region, unit])} base={base} region={region} read={read} comparison={comparison} unit={unit} onUnit={onUnit}/>
   </>;
 }
 
-function SnapshotUnits({ base, region, read, comparison }: {
+function SnapshotUnits({ base, region, read, comparison, unit, onUnit }: {
   base: string; region: string; read: ReadApi; comparison: SnapshotComparison | null;
+  unit: string; onUnit: (id: string) => void;
 }) {
-  const [selection, setSelection] = useState<SnapshotUnit | null>(null);
   const [cursor, setCursor] = useState('');
-  function select(unit: SnapshotUnit | null) {
-    setSelection(unit);
-    setCursor('');
-  }
+  const [pageSize, setPageSize] = useState<PageSize>('20');
   return <>
-    {selection && <p role="status">Unidade selecionada: {selection.unidade_nome}</p>}
-    {selection && <button className="btn ghost" onClick={() => select(null)}>Limpar filtro de unidade</button>}
-    <UnitsPage key={JSON.stringify([cursor, selection?.unidade_id])}
-      base={base} region={region} read={read} comparison={comparison}
-      cursor={cursor} onPage={setCursor} unit={selection} onSelect={select}/>
+    {unit && <button className="btn ghost" onClick={() => onUnit('')}>Limpar filtro de unidade</button>}
+    <PageSizeControl label="Unidades por página" value={pageSize} onChange={value => { setPageSize(value); setCursor(''); }}/>
+    <UnitsPage key={JSON.stringify([cursor, pageSize])}
+      base={base} region={region} read={read} comparison={comparison} pageSize={pageSize}
+      cursor={cursor} onPage={setCursor} unit={unit} onSelect={onUnit}/>
   </>;
 }
 
-function UnitsPage({ base, region, read, comparison, cursor, onPage, unit, onSelect }: {
+function UnitsPage({ base, region, read, comparison, cursor, onPage, unit, onSelect, pageSize }: {
   base: string; region: string; read: ReadApi; comparison: SnapshotComparison | null;
   cursor: string; onPage: (cursor: string) => void;
-  unit: SnapshotUnit | null; onSelect: (unit: SnapshotUnit) => void;
+  unit: string; onSelect: (id: string) => void; pageSize: PageSize;
 }) {
   const query = new URLSearchParams({ limite: pageSize });
   if (region) query.set('regiao', region);
-  if (unit) query.set('unidade_id', unit.unidade_id);
+  if (unit) query.set('unidade_id', unit);
   if (cursor) query.set('cursor', cursor);
   const { result, retry } = useDashboardQuery<Pagina<SnapshotUnit>>(`${base}/unidades?${query}`, read);
   const rows = result.phase === 'ready' ? result.data?.itens ?? [] : [];
@@ -222,13 +266,14 @@ function UnitsPage({ base, region, read, comparison, cursor, onPage, unit, onSel
       {rows.map(row => {
         const item = comparisons.get(row.unidade_id);
         const missing = row.fontes_lancadas === 0;
+        const pending = row.fontes_faltantes ?? row.pendencias ?? [];
         return <li key={row.unidade_id}>
           <strong>{row.posicao == null ? row.unidade_nome : `${row.posicao}º · ${row.unidade_nome}`}</strong>
-          {!unit && <button className="text-link" type="button" onClick={() => onSelect(row)}
+          {!unit && <button className="text-link" type="button" onClick={() => onSelect(row.unidade_id)}
             aria-label={`Filtrar unidade ${row.unidade_nome}`}>Filtrar esta unidade</button>}
           <span>{regionName(row.regiao)} · {row.unidade_ativa ? 'Ativa' : 'Desativada'}</span>
           <span>{missing ? 'Coleta ausente' : `${formatDecimal(row.emissao_kg_co2e, 3)} kgCO₂e`}</span>
-          {Boolean(row.fontes_faltantes?.length) && <p>⚠ Fontes faltantes: {row.fontes_faltantes?.map(sourceName).join(', ')}</p>}
+          {pending.length > 0 && <p>⚠ {row.parcial ? 'Coleta parcial · ' : ''}Fontes faltantes: {pending.map(sourceName).join(', ')}</p>}
           {row.fontes_faltantes == null && <p>ⓘ Completude indisponível nesta versão</p>}
           {row.fontes_esperadas?.length === 0 && <p>ⓘ Nenhuma fonte esperada configurada neste snapshot</p>}
           {row.regiao === '--' && <p>⚠ Pendência cadastral</p>}
