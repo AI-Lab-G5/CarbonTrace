@@ -89,6 +89,10 @@ def _snapshot_de(doc_id: str, dados: dict) -> Snapshot:
         empresa_nome=(dados.get("empresa") or {}).get("nome"),
         versoes_de_fator=dados.get("versoes_de_fator") or [],
         tem_fator_preliminar=dados.get("tem_fator_preliminar", False),
+        # Nulos em snapshot que nao os registrou: o front mostra
+        # "completude indisponivel nesta versao".
+        unidades_pendentes=dados.get("unidades_pendentes"),
+        regioes_disponiveis=dados.get("regioes_disponiveis"),
     )
 
 
@@ -121,6 +125,8 @@ def _linha_de(dados: dict) -> LinhaUnidade:
         parcial=dados.get("parcial", False),
         coleta_completa=dados.get("coleta_completa", False),
         posicao=dados["posicao"],
+        fontes_esperadas=dados.get("fontes_esperadas"),
+        fontes_faltantes=dados.get("fontes_faltantes"),
     )
 
 

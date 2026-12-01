@@ -30,9 +30,10 @@ test('cadastro envia dados normalizados e confirma sucesso', async () => {
  fireEvent.change(screen.getByLabelText('Nome'),{target:{value:' Loja Centro '}});
  fireEvent.change(screen.getByLabelText('Cidade'),{target:{value:' Brasilia '}});
  fireEvent.change(screen.getByLabelText('UF'),{target:{value:'df'}});
+ fireEvent.change(screen.getByLabelText('Código da unidade'),{target:{value:'centro'}});
  fireEvent.click(screen.getByRole('button',{name:'Cadastrar'}));
  expect(await screen.findByText(/Unidade cadastrada/)).toBeVisible();
- expect(api).toHaveBeenCalledWith('/v1/unidades','token',expect.objectContaining({body:JSON.stringify({nome:'Loja Centro',cidade:'Brasilia',uf:'DF'})}));
+ expect(api).toHaveBeenCalledWith('/v1/unidades','token',expect.objectContaining({body:JSON.stringify({codigo:'centro',nome:'Loja Centro',cidade:'Brasilia',uf:'DF',fontes_esperadas:[]})}));
 });
 test('401 encerra sessão e erro permite consultar novamente', async () => {
  const expired=vi.fn(); api.mockRejectedValue(Object.assign(new Error('Sessão expirada'),{status:401}));
@@ -69,7 +70,7 @@ function mockJourney(duplicate = false) {
   if (path.startsWith('/v1/unidades')) return { itens: [unitFixture], proximo_cursor: null };
   if (path.startsWith('/v1/fontes/versoes')) return { versao: 'v1', fatores: [factorFixture] };
   if (path.startsWith('/v1/fontes?')) return [factorFixture];
-  if (options?.method === 'PUT' || path.startsWith('/v1/consumos/c')) return recordFixture;
+  if ((options?.method === 'POST' && path === '/v1/consumos') || path.startsWith('/v1/consumos/c')) return recordFixture;
   return { itens: duplicate ? [recordFixture] : [], proximo_cursor: null };
  });
 }
@@ -101,7 +102,7 @@ test('salva decimal pela API, consulta fator versionado e reproduz cálculo orig
  mockJourney(); renderJornadas('/consumos'); await fillConsumption();
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
  expect(await screen.findByText('✓ Consumo salvo e consultado pela API.')).toBeVisible();
- expect(api).toHaveBeenCalledWith('/v1/consumos', 'token', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ unidade_id: 'u', competencia: '2025-10', fonte_id: 'eletricidade', quantidade: '1.5', unidade_medida: 'MWh' }) }));
+ expect(api).toHaveBeenCalledWith('/v1/consumos', 'token', expect.objectContaining({ method: 'POST', body: JSON.stringify({ unidade_id: 'u', competencia: '2025-10', fonte_id: 'eletricidade', quantidade: '1.5', unidade_medida: 'MWh' }) }));
  expect(screen.getByRole('region', { name: 'Resultado salvo' })).toHaveTextContent('57,750 kgCO₂e');
  expect(api).toHaveBeenCalledWith('/v1/fontes/versoes/v1', 'token', undefined);
  fireEvent.click(screen.getByRole('button', { name: 'Conferir cálculo original' }));
@@ -114,7 +115,7 @@ test('consumo duplicado mostra resultado original e não grava novamente', async
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
  expect(await screen.findByRole('alert')).toHaveTextContent('Este consumo já existe');
  expect(screen.getByRole('region', { name: 'Resultado salvo' })).toHaveTextContent('57,750');
- expect(api.mock.calls.some(c => c[2]?.method === 'PUT')).toBe(false);
+ expect(api.mock.calls.some(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toBe(false);
 });
 
 test('falha de consulta não afirma que a empresa não possui lojas e permite recuperar', async () => {
@@ -141,7 +142,7 @@ test('quantidade inválida recebe foco, explicação local e preserva o rascunho
  expect(quantity).toHaveAttribute('aria-invalid', 'true');
  expect(quantity).toHaveAccessibleDescription(/decimal não negativa/);
  expect(quantity).toHaveValue('-1');
- expect(api.mock.calls.some(c => c[2]?.method === 'PUT')).toBe(false);
+ expect(api.mock.calls.some(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toBe(false);
  fireEvent.change(quantity, { target: { value: '1,5' } });
  expect(quantity).not.toHaveAttribute('aria-invalid');
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
@@ -178,7 +179,7 @@ test('referência indisponível não transforma gravação confirmada em falha',
  api.mockImplementation(working);
  fireEvent.click(screen.getByRole('button', { name: 'Carregar referência novamente' }));
  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
- expect(api.mock.calls.filter(c => c[2]?.method === 'PUT')).toHaveLength(1);
+ expect(api.mock.calls.filter(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toHaveLength(1);
 });
 
 test('mantém resultado confirmado quando a consulta após salvar falha', async () => {
@@ -191,7 +192,7 @@ test('mantém resultado confirmado quando a consulta após salvar falha', async 
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
  expect(await screen.findByText('Consumo salvo. Não foi possível atualizar a consulta; confira os consumos salvos antes de reenviar.')).toBeVisible();
  expect(screen.getByRole('region', { name: 'Resultado salvo' })).toHaveTextContent('57,750');
- expect(api.mock.calls.filter(c => c[2]?.method === 'PUT')).toHaveLength(1);
+ expect(api.mock.calls.filter(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toHaveLength(1);
 });
 
 test('rascunho de um usuário não aparece para outra conta', async () => {
@@ -210,4 +211,42 @@ test('armazenamento bloqueado não impede preencher e salvar', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
   expect(await screen.findByText(/Consumo salvo e consultado/)).toBeVisible();
  } finally { storage.mockRestore(); }
+});
+
+test('edita fontes e desativa sem enviar o código imutável', async () => {
+ const original = { ...unitFixture, codigo: 'centro', ativa: true, fontes_esperadas: ['eletricidade'] };
+ api.mockImplementation(async (path, _token, options) => {
+  if (options?.method === 'PATCH') return { ...original, ...JSON.parse(String(options.body)) };
+  return path.startsWith('/v1/unidades') ? { ...empty, itens: [original] } : empty;
+ });
+ renderJornadas();
+ fireEvent.click(await screen.findByRole('button', { name: 'Editar unidade' }));
+ expect(screen.getByRole('checkbox', { name: 'Eletricidade' })).toBeChecked();
+ fireEvent.click(screen.getByRole('checkbox', { name: 'Diesel' }));
+ fireEvent.click(screen.getByRole('checkbox', { name: 'Unidade ativa' }));
+ fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
+ expect(await screen.findByText('Unidade desativada')).toBeVisible();
+ const update = api.mock.calls.find(call => call[2]?.method === 'PATCH');
+ expect(update?.[0]).toBe('/v1/unidades/u');
+ expect(JSON.parse(String(update?.[2]?.body))).toEqual({
+  nome: 'Loja Centro', cidade: 'Brasília', uf: 'DF', ativa: false,
+  fontes_esperadas: ['eletricidade', 'diesel'],
+ });
+ expect(screen.queryByRole('button', { name: /Registrar consumo/ })).not.toBeInTheDocument();
+});
+
+test('conflito 409 no código mantém o formulário preenchido', async () => {
+ api.mockImplementation(async (_path, _token, options) => {
+  if (options?.method === 'POST') throw Object.assign(new Error('Código já cadastrado nesta empresa.'), { status: 409 });
+  return empty;
+ });
+ renderJornadas();
+ await screen.findByText(/Nenhuma unidade encontrada/);
+ for (const [label, value] of [['Nome', 'Loja Centro'], ['Cidade', 'Brasília'], ['UF', 'DF'], ['Código da unidade', 'centro']]) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+ }
+ fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
+ expect(await screen.findByRole('alert')).toHaveTextContent('Código já cadastrado');
+ expect(screen.getByLabelText('Código da unidade')).toHaveValue('centro');
+ expect(screen.getByLabelText('Nome')).toHaveValue('Loja Centro');
 });

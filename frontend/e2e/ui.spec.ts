@@ -33,7 +33,7 @@ async function setupApi(page: Page) {
     } else if (path.startsWith('/v1/unidades/')) response = state.units.find(u => u.id === path.split('/').at(-1));
     else if (path.startsWith('/v1/fontes/versoes')) response = { versao: 'v1', fatores: [factor], status: 'preliminar', vigencia_inicio: '2025-01' };
     else if (path === '/v1/fontes') response = [factor];
-    else if (path === '/v1/consumos' && method === 'PUT') {
+    else if (path === '/v1/consumos' && method === 'POST') {
       const input = route.request().postDataJSON();
       const saved = { id: 'c', unidade_id: input.unidade_id, competencia: input.competencia, fonte_id: input.fonte_id, quantidade_informada: input.quantidade, unidade_informada: input.unidade_medida, quantidade_convertida: '1500', unidade_base: 'kWh', fator_versao: 'v1', fator_valor: '0.0385', emissao_kg_co2e: '57.750', escopo: '2' };
       state.records.push(saved); response = saved;
@@ -113,6 +113,7 @@ test('cadastro destaca unidade e abre coleta na loja selecionada', async ({ page
   await page.getByLabel('Nome', { exact: true }).fill('Loja Norte');
   await page.getByLabel('Cidade', { exact: true }).fill('São Paulo');
   await page.getByLabel('UF', { exact: true }).fill('sp');
+  await page.getByLabel('Código da unidade').fill('norte');
   await page.getByRole('button', { name: 'Cadastrar', exact: true }).click();
   await expect(page.getByText('✓ Unidade cadastrada.')).toBeVisible();
   const card = page.getByRole('listitem').filter({ hasText: 'Loja Norte' });
@@ -200,7 +201,7 @@ test('validação local e rascunho sobrevivem à recarga sem repetir gravações
   await page.setViewportSize({ width: 390, height: 844 });
   await setupApi(page); await login(page);
   const writes: string[] = [];
-  page.on('request', request => { if (request.method() === 'PUT') writes.push(request.url()); });
+  page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/v1/consumos') writes.push(request.url()); });
   await page.getByLabel('Loja', { exact: true }).selectOption('u');
   await page.getByLabel('Competência').fill('2025-10');
   await page.getByLabel('Fonte', { exact: true }).selectOption('eletricidade');
@@ -269,4 +270,17 @@ test('telas completas comportam texto longo, zoom e tamanhos intermediários', a
     await page.screenshot({ path: testInfo.outputPath(`${name}-polish-mobile.png`), fullPage: true, animations: 'disabled' });
   }
   expect(errors).toEqual([]);
+});
+
+test('dashboard exige sessão e só consulta uma competência selecionada', async ({page}) => {
+ await setupApi(page);
+ const aggregates:string[]=[];
+ page.on('request',request=>{if(/\/v1\/(agregados|snapshots|consolidado)/.test(request.url())) aggregates.push(request.url());});
+ await login(page,'/dashboard');
+ await expect(page.getByRole('heading',{name:'Dashboard da rede'})).toBeVisible();
+ await expect(page.getByLabel('Competência')).toBeVisible();
+ expect(aggregates).toEqual([]);
+ await page.getByRole('button',{name:'Sair',exact:true}).click();
+ await expect(page).toHaveURL(/\/entrar$/);
+ await expect(page.getByRole('heading',{name:'Dashboard da rede'})).toHaveCount(0);
 });

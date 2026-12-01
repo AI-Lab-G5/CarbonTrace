@@ -101,6 +101,7 @@ class TotalUnidade:
     pendencias: tuple[str, ...] = ()
     parcial: bool = False
     coleta_completa: bool = False
+    fontes_esperadas: tuple[str, ...] = ()
 
     @property
     def chave_de_desempate(self) -> str:
@@ -262,6 +263,7 @@ def agregar(
             fontes_lancadas=len(dados["fontes"]),
             unidade_ativa=dados["ativa"],
             codigo=dados["codigo"],
+            fontes_esperadas=tuple(sorted(set(dados["esperadas"]))),
             pendencias=situacao.pendencias,
             parcial=situacao.parcial,
             coleta_completa=situacao.coleta_completa,
@@ -270,7 +272,9 @@ def agregar(
     por_unidade = tuple(
         sorted(
             (total_da_unidade(uid, dados) for uid, dados in unidades.items()),
-            key=lambda t: (-t.emissao_kg_co2e, t.chave_de_desempate),
+            # Quem nao lancou nada vai para o fim, depois ate de quem
+            # lancou zero: "lancou 0 kWh" e coleta; "nao lancou" nao e.
+            key=lambda t: (-t.emissao_kg_co2e, t.fontes_lancadas == 0, t.chave_de_desempate),
         )
     )
 

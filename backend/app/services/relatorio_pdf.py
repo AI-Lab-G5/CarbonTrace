@@ -223,7 +223,7 @@ def gerar_pdf(relatorio: Relatorio, *, exportado_em: str) -> bytes:
         ["#", "Codigo", "Unidade", "Regiao", "Ativa", "Emissao (kg CO2e)", "Coleta", "Pendencias"],
         [
             [
-                u["posicao"],
+                "-" if u["posicao"] is None else u["posicao"],
                 u.get("codigo") or "",
                 u["unidade_nome"],
                 u["regiao"],

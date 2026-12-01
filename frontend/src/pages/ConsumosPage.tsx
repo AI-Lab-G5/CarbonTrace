@@ -35,8 +35,9 @@ export function ConsumosPage() {
           {j.catalogLoading && <p role="status"><span className="spinner small-spinner" aria-hidden="true"/> Carregando fontes…</p>}
           <FormFeedback message={j.catalogError} retry={j.retryCatalog} retryLabel="Tentar carregar fontes novamente"/>
           {j.period && !j.catalogLoading && !j.catalogError && !j.sources.length && <p>Nenhuma fonte disponível para esta competência.</p>}
+          {j.selectedStore?.ativa === false && <p role="status">Unidade desativada. O histórico continua disponível para consulta.</p>}
           <FormFeedback key={j.attempt} message={j.consumptionError} focus/>
-          <div className="form-footer"><span className="nota">Eletricidade · Diesel · Gasolina · GLP</span><button className="btn" disabled={j.busy || !contextReady || j.catalogLoading || Boolean(j.catalogError) || !j.sources.length}>{j.operation === 'consumption' ? 'Salvando consumo…' : 'Salvar consumo'}</button></div>
+          <div className="form-footer"><span className="nota">Eletricidade · Diesel · Gasolina · GLP</span><button className="btn" disabled={j.busy || !contextReady || j.selectedStore?.ativa === false || j.catalogLoading || Boolean(j.catalogError) || !j.sources.length}>{j.operation === 'consumption' ? 'Salvando consumo…' : 'Salvar consumo'}</button></div>
           {(j.unit || j.period || j.quantity) && <button type="button" className="text-link draft-clear" disabled={j.busy} onClick={j.clearConsumptionDraft}>Limpar preenchimento</button>}
         </fieldset>
       </form>

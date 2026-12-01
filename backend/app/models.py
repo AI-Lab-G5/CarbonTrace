@@ -427,7 +427,17 @@ class LinhaUnidade(BaseModel):
         default=False,
         description="Lancou todas as fontes esperadas; condicao para entrar na mediana",
     )
-    posicao: int = Field(description="Posicao no ranking, 1 = maior emissao")
+    fontes_esperadas: list[str] | None = Field(
+        default=None,
+        description="Fontes esperadas no cadastro na geracao; nulo em snapshot antigo",
+    )
+    fontes_faltantes: list[str] | None = Field(
+        default=None,
+        description="Pendencias de unidade ativa; nulo em snapshot antigo",
+    )
+    posicao: int | None = Field(
+        description="Posicao no ranking, 1 = maior emissao; nulo para loja sem lancamento"
+    )
 
 
 class SnapshotResumo(BaseModel):
@@ -462,6 +472,14 @@ class Snapshot(SnapshotResumo):
     versoes_de_fator: list[str] = Field(
         default_factory=list,
         description="Versoes de fator usadas pelos lancamentos que contam",
+    )
+    unidades_pendentes: int | None = Field(
+        default=None,
+        description="Unidades ativas com fonte esperada sem lancamento; nulo em snapshot antigo",
+    )
+    regioes_disponiveis: list[str] | None = Field(
+        default=None,
+        description="Regioes presentes nas linhas, inclusive so com pendencias",
     )
     tem_fator_preliminar: bool = Field(
         default=False,

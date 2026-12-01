@@ -4,6 +4,15 @@ import { periodName, sourceName } from '@/utils/presentation';
 import { FormFeedback } from '@/components/FormFeedback';
 import { useEffect, useRef } from 'react';
 
+function RecordedDate({ value }: { value?: string | null }) {
+  const date = value ? new Date(value) : null;
+  if (!value || !date || Number.isNaN(date.getTime())) return <>Não registrada</>;
+  const formatted = new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo',
+  }).format(date);
+  return <time dateTime={value}>{formatted} (horário de Brasília)</time>;
+}
+
 export function ResultadoConsumo() {
   const j = useJornadasContext();
   const result = j.result;
@@ -26,7 +35,11 @@ export function ResultadoConsumo() {
     <details className="factor-details"><summary>Rastreabilidade do cálculo · {result.fator_versao}</summary><dl>
       <dt>Fator / versão</dt><dd>{formatDecimal(result.fator_valor)} kgCO₂e/{result.unidade_base} · {result.fator_versao}</dd>
       <dt>Status e referência</dt><dd>{j.factor ? `${j.factor.status} — ${j.factor.fonte_referencia}` : j.factorLoading ? 'Carregando referência…' : 'Metadados do fator indisponíveis.'}</dd>
-    </dl><p className="nota">Autoria e datas ainda não são fornecidas pela API.</p></details>
+      <dt>Autor do lançamento</dt><dd>{result.criado_por_uid || 'Não registrado'}</dd>
+      <dt>Data do lançamento</dt><dd><RecordedDate value={result.criado_em}/></dd>
+      {result.atualizado_por_uid && <><dt>Última atualização por</dt><dd>{result.atualizado_por_uid}</dd></>}
+      {result.atualizado_em && <><dt>Data da atualização</dt><dd><RecordedDate value={result.atualizado_em}/></dd></>}
+    </dl></details>
     <p className="nota result-disclaimer">Estimativa limitada às fontes previstas. Fatores preliminares não representam inventário homologado.</p>
     <button className="btn ghost" disabled={j.busy} onClick={() => void j.checkOriginal()}>{j.operation === 'check' ? 'Conferindo…' : 'Conferir cálculo original'}</button>
   </section>;

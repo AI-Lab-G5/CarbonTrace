@@ -97,3 +97,26 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
 - Implementação: [backend/app/routers/snapshots.py](../../backend/app/routers/snapshots.py), [backend/app/services/snapshots.py](../../backend/app/services/snapshots.py), [backend/app/dominio/agregacao.py](../../backend/app/dominio/agregacao.py).
 - Testes automatizados: [backend/tests/test_api_snapshots.py](../../backend/tests/test_api_snapshots.py), [backend/tests/test_dominio_agregacao.py](../../backend/tests/test_dominio_agregacao.py).
 - Contrato OpenAPI sincronizado e validado pelo CI (`lint`): [docs/api/openapi.yaml](openapi.yaml).
+
+## Extensões de completude e filtro por unidade (#55, conciliadas com a #48)
+
+`GET /v1/snapshots/{id}/unidades` aceita `unidade_id` exato em conjunto
+com `regiao`. O filtro é aplicado antes da paginação. Os totais e a
+mediana continuam representando o snapshot inteiro.
+
+Snapshots novos preservam, por unidade, `fontes_esperadas` (do cadastro no
+momento da geração) e `fontes_faltantes` (as `pendencias` de unidade ativa;
+lista vazia para unidade desativada). Uma coleta registrada com valor zero
+conta como coleta. Unidades ativas com fontes esperadas e sem lançamento
+aparecem no fim da lista, **sem posição no ranking** (`posicao: null`), e não
+alteram os totais. No snapshot, `unidades_pendentes` conta as unidades ativas
+com faltas e `regioes_disponiveis` lista as regiões presentes nas linhas,
+inclusive as que só têm pendências.
+
+Os campos acima ficam nulos em snapshots gerados antes deles. Alterar as
+fontes esperadas gera outra versão para a mesma competência.
+
+**Lançamento sem sobrescrita:** o `PUT /v1/consumos?somente_criar=true`
+introduzido no #55 foi substituído pelo `POST /v1/consumos` da #48 (CA-03),
+que tem o mesmo efeito — cria a revisão 1 ou devolve 409 se a combinação
+unidade/competência/fonte já existe — e é o que o frontend passou a usar.

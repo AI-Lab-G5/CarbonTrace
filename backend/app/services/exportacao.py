@@ -44,7 +44,9 @@ def carregar(tenant_id: str, snapshot_id: str) -> Relatorio | None:
 
     unidades = sorted(
         (d.to_dict() for d in referencia.collection(SUBCOLECAO_UNIDADES).stream()),
-        key=lambda u: u["posicao"],
+        # Sem posicao (loja sem lancamento) vai para o fim, como no
+        # dominio; snapshot anterior ao CP4 sempre tem posicao.
+        key=lambda u: (u["posicao"] is None, u["posicao"] or 0, u.get("codigo") or ""),
     )
     itens = sorted(
         (d.to_dict() for d in referencia.collection(SUBCOLECAO_ITENS).stream()),
@@ -163,7 +165,7 @@ def linhas_csv(relatorio: Relatorio, *, exportado_em: str) -> list[dict]:
             "codigo_unidade": u.get("codigo") or "",
             "unidade_nome": u["unidade_nome"],
             "unidade_ativa": _sim_nao(u["unidade_ativa"]),
-            "posicao": u["posicao"],
+            "posicao": "" if u["posicao"] is None else u["posicao"],
             "fontes_lancadas": u["fontes_lancadas"],
             "pendencias": " ".join(u.get("pendencias") or []),
             "coleta_completa": _sim_nao(u.get("coleta_completa")),

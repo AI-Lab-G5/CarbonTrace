@@ -679,3 +679,146 @@ def test_paginas_de_unidades_seguem_o_ranking(como_funcionario):
             break
 
     assert posicoes == [1, 2, 3, 4, 5, 6]
+
+
+# --------------------------------------------------------------------
+# Campos do dashboard (#55), conciliados com a #48
+# --------------------------------------------------------------------
+
+
+def test_filtra_unidade_fora_da_primeira_pagina(como_funcionario, rede):
+    snapshot = como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"}).json()
+    path = f"/v1/snapshots/{snapshot['snapshot']['id']}/unidades"
+    primeira = como_funcionario.get(path, params={"limite": 1}).json()["itens"][0]
+    unidade_id = next(uid for uid in rede.values() if uid != primeira["unidade_id"])
+    filtrada = como_funcionario.get(path, params={"unidade_id": unidade_id, "limite": 1}).json()
+    assert [item["unidade_id"] for item in filtrada["itens"]] == [unidade_id]
+    assert filtrada["proximo_cursor"] is None
+
+
+def test_completude_congela_fontes_e_distingue_zero_de_ausencia(como_funcionario):
+    """Teste do #55 com as regras da #48: regiao IBGE e zero em 3 casas."""
+    com_zero = _criar_unidade(
+        como_funcionario, "Loja Zero", fontes_esperadas=("eletricidade", "diesel")
+    )
+    sem_coleta = _criar_unidade(
+        como_funcionario, "Loja Ausente", "SP", fontes_esperadas=("eletricidade", "diesel")
+    )
+    _lancar(como_funcionario, com_zero, "2026-01", "0")
+    snapshot = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+    base = f"/v1/snapshots/{snapshot['id']}"
+    assert snapshot["unidades_pendentes"] == 2
+    assert snapshot["regioes_disponiveis"] == ["Centro-Oeste", "Sudeste"]
+
+    itens = como_funcionario.get(base + "/unidades").json()["itens"]
+    rows = {row["unidade_id"]: row for row in itens}
+    assert rows[com_zero]["fontes_lancadas"] == 1
+    assert rows[com_zero]["posicao"] == 1
+    assert rows[com_zero]["fontes_esperadas"] == ["diesel", "eletricidade"]
+    assert rows[com_zero]["fontes_faltantes"] == ["diesel"]
+    assert rows[sem_coleta]["fontes_lancadas"] == 0
+    assert rows[sem_coleta]["posicao"] is None
+    assert rows[sem_coleta]["emissao_kg_co2e"] == "0.000"
+    assert rows[sem_coleta]["fontes_faltantes"] == ["diesel", "eletricidade"]
+    assert como_funcionario.get(base + "/comparacao").json()["elegiveis"] == 0
+
+    assert como_funcionario.patch(
+        f"/v1/unidades/{com_zero}", json={"fontes_esperadas": ["eletricidade"]}
+    ).status_code == 200
+    novo = como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"})
+    assert novo.status_code == 201
+    assert novo.json()["snapshot"]["unidades_pendentes"] == 1
+    # A versao anterior continua dizendo o que dizia.
+    assert como_funcionario.get(base).json()["unidades_pendentes"] == 2
+
+
+def test_loja_sem_lancamento_fica_depois_de_quem_lancou_zero(como_funcionario):
+    """Mesmo com codigo que viria antes no desempate, quem nao lancou nada
+    vai para o fim e sem posicao; quem lancou zero tem posicao."""
+    ausente = _criar_unidade(como_funcionario, "A Ausente")
+    zero = _criar_unidade(como_funcionario, "Z Zero")
+    _lancar(como_funcionario, zero, "2026-01", "0")
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+
+    itens = como_funcionario.get(f"/v1/snapshots/{snap['id']}/unidades").json()["itens"]
+    assert [(i["unidade_id"], i["posicao"]) for i in itens] == [(zero, 1), (ausente, None)]
+
+
+def test_snapshot_antigo_tem_campos_de_completude_nulos(como_funcionario, rede):
+    from app.db import colecao_do_tenant
+    from tests.conftest import TENANT_A
+
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+    ref = colecao_do_tenant(TENANT_A, "snapshots").document(snap["id"])
+    dados = ref.get().to_dict()
+    for campo in ("unidades_pendentes", "regioes_disponiveis"):
+        dados.pop(campo)
+    ref.set(dados)
+    for doc in list(ref.collection("unidades").stream()):
+        linha = doc.to_dict()
+        linha.pop("fontes_esperadas")
+        linha.pop("fontes_faltantes")
+        ref.collection("unidades").document(doc.id).set(linha)
+
+    relido = como_funcionario.get(f"/v1/snapshots/{snap['id']}").json()
+    assert relido["unidades_pendentes"] is None
+    assert relido["regioes_disponiveis"] is None
+    linha = como_funcionario.get(f"/v1/snapshots/{snap['id']}/unidades").json()["itens"][0]
+    assert linha["fontes_faltantes"] is None
+
+
+def test_novo_lancamento_nao_sobrescreve_consumo(como_funcionario):
+    """Teste do #55: com o PUT removido (#48 CA-03), quem protege e o POST."""
+    uid = _criar_unidade(como_funcionario, "Loja Historico")
+    original = _lancar(como_funcionario, uid, "2026-01", "100")
+    conflito = como_funcionario.post(
+        "/v1/consumos",
+        json={
+            "unidade_id": uid, "competencia": "2026-01", "fonte_id": "eletricidade",
+            "quantidade": "200", "unidade_medida": "kWh",
+        },
+    )
+    assert conflito.status_code == 409
+    assert como_funcionario.get(f"/v1/consumos/{original['id']}").json() == original
+
+
+def test_loja_desativada_nao_conta_como_pendente(como_funcionario):
+    """Desativada com lancamento valido fica no total, mas nao cobra coleta."""
+    loja = _criar_unidade(
+        como_funcionario, "Loja Fechada", fontes_esperadas=("eletricidade", "diesel")
+    )
+    _lancar(como_funcionario, loja, "2026-01", "1500")
+    como_funcionario.patch(f"/v1/unidades/{loja}", json={"ativa": False})
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+
+    assert snap["unidades_pendentes"] == 0
+    linha = como_funcionario.get(f"/v1/snapshots/{snap['id']}/unidades").json()["itens"][0]
+    assert linha["fontes_faltantes"] == []
+
+
+def test_mudar_fontes_esperadas_ja_lancadas_gera_versao_nova(como_funcionario):
+    """Nenhuma pendencia muda (as duas fontes ja foram lancadas), mas o
+    snapshot passa a mostrar outras fontes esperadas: e outra versao."""
+    loja = _criar_unidade(
+        como_funcionario, "Loja Completa", fontes_esperadas=("eletricidade", "diesel")
+    )
+    _lancar(como_funcionario, loja, "2026-01", "1500")
+    _lancar(como_funcionario, loja, "2026-01", "10", fonte="diesel")
+    primeira = como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"})
+
+    resposta = como_funcionario.patch(
+        f"/v1/unidades/{loja}", json={"fontes_esperadas": ["eletricidade"]}
+    )
+    assert resposta.status_code == 200
+    segunda = como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"})
+
+    assert segunda.status_code == 201
+    assert segunda.json()["snapshot"]["versao"] == primeira.json()["snapshot"]["versao"] + 1

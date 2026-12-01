@@ -1608,10 +1608,28 @@ components:
           title: Coleta Completa
           description: Lancou todas as fontes esperadas; condicao para entrar na mediana
           default: false
+        fontes_esperadas:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Fontes Esperadas
+          description: Fontes esperadas no cadastro na geracao; nulo em snapshot antigo
+        fontes_faltantes:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Fontes Faltantes
+          description: Pendencias de unidade ativa; nulo em snapshot antigo
         posicao:
-          type: integer
+          anyOf:
+          - type: integer
+          - type: 'null'
           title: Posicao
-          description: Posicao no ranking, 1 = maior emissao
+          description: Posicao no ranking, 1 = maior emissao; nulo para loja sem lancamento
       type: object
       required:
       - unidade_id
@@ -1890,6 +1908,21 @@ components:
           type: array
           title: Versoes De Fator
           description: Versoes de fator usadas pelos lancamentos que contam
+        unidades_pendentes:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Unidades Pendentes
+          description: Unidades ativas com fonte esperada sem lancamento; nulo em
+            snapshot antigo
+        regioes_disponiveis:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Regioes Disponiveis
+          description: Regioes presentes nas linhas, inclusive so com pendencias
         tem_fator_preliminar:
           type: boolean
           title: Tem Fator Preliminar

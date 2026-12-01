@@ -80,6 +80,7 @@ def impressao_digital(agregado: Agregado, itens: list[dict] = ()) -> str:
     partes += [
         f"u:{u.unidade_id}={como_texto(u.emissao_kg_co2e)}:{u.fontes_lancadas}"
         f":{u.codigo or ''}:{int(u.unidade_ativa)}:{','.join(u.pendencias)}"
+        f":{','.join(u.fontes_esperadas)}"
         for u in agregado.por_unidade
     ]
     partes += [
@@ -261,6 +262,11 @@ def gravar(
         "impressao_digital": impressao,
         "total_kg_co2e": como_texto(agregado.total_kg_co2e),
         "unidades_no_total": len(agregado.por_unidade),
+        # Resumos que o dashboard (#55) usa sem precisar paginar as linhas.
+        "unidades_pendentes": sum(
+            1 for u in agregado.por_unidade if u.unidade_ativa and u.pendencias
+        ),
+        "regioes_disponiveis": sorted({u.regiao for u in agregado.por_unidade}),
         "empresa": _empresa(tenant_id),
         # So dos itens que contam: um cancelado com fator preliminar nao
         # torna preliminar um numero que nao o usa.
@@ -297,8 +303,15 @@ def gravar(
     # pagina e o topo do ranking. Com o id da unidade (como ate o CP3), a
     # pagina 1 de uma rede de 30 lojas trazia 20 lojas em ordem de id, e
     # nao as 20 maiores. `por_unidade` ja vem ordenada do dominio.
-    for posicao, u in enumerate(agregado.por_unidade, start=1):
-        linhas.document(id_da_linha(posicao)).set(
+    #
+    # Loja sem nenhum lancamento aparece (com pendencias), mas sem
+    # posicao no ranking: o dominio ja a poe no fim da lista, e o id do
+    # documento continua sequencial para a paginacao.
+    posicao = 0
+    for ordem, u in enumerate(agregado.por_unidade, start=1):
+        if u.fontes_lancadas > 0:
+            posicao += 1
+        linhas.document(id_da_linha(ordem)).set(
             {
                 "unidade_id": u.unidade_id,
                 "codigo": u.codigo,
@@ -313,7 +326,10 @@ def gravar(
                 "pendencias": list(u.pendencias),
                 "parcial": u.parcial,
                 "coleta_completa": u.coleta_completa,
-                "posicao": posicao,
+                # Nomes usados pelo dashboard desde o #55.
+                "fontes_esperadas": list(u.fontes_esperadas),
+                "fontes_faltantes": list(u.pendencias) if u.unidade_ativa else [],
+                "posicao": posicao if u.fontes_lancadas > 0 else None,
             }
         )
 
