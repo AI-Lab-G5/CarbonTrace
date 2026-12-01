@@ -1,122 +1,74 @@
-# Contrato Integrado de J4 — Agregados, Snapshots e Dashboard
+# Contrato Integrado MVP v0.4.0 — J1 a J5 (Snapshots, Revisões e Exportação)
 
-**Issue:** #34 (CA-01) · **Dependências:** #35 (Backend), #36 (Frontend) · **Contrato OpenAPI:** [openapi.yaml](openapi.yaml) · **ADR:** [ADR-010](../arquitetura/decisoes_adrs/0010-snapshots-de-agregados.md)
+**Issues:** #47 (CA-01, CA-03), #34, #48 (Backend), #49 (Frontend) · **Contrato OpenAPI:** [openapi.yaml](openapi.yaml) (`version: 0.4.0`)  
+**ADRs relacionados:** [ADR-007](../arquitetura/decisoes_adrs/0007-modelo-de-dados-multi-tenant.md), [ADR-009](../arquitetura/decisoes_adrs/0009-aritmetica-decimal-e-arredondamento.md), [ADR-010](../arquitetura/decisoes_adrs/0010-snapshots-de-agregados.md), [ADR-012](../arquitetura/decisoes_adrs/0012-revisoes-de-lancamento.md), [ADR-013](../arquitetura/decisoes_adrs/0013-exportacao-de-snapshots.md), [ADR-014](../arquitetura/decisoes_adrs/0014-idempotencia-por-cabecalho.md)
 
-Este documento consolida o contrato HTTP e as regras de negócio da Jornada 4 (Dashboard e Agregados) acordados entre Tech Lead, Backend e Frontend para o Checkpoint 3.
-
----
-
-## 1. Princípios do contrato
-
-1. **Leitura nunca gera escrita:** nenhuma rota `GET` cria, altera ou recalcula snapshots. A produção de agregados ocorre exclusivamente via `POST /v1/snapshots`.
-2. **Precisão decimal ponta a ponta:** todos os valores monetários/emissões (`total_kg_co2e`, `emissao_kg_co2e`, `mediana_kg_co2e`, `desvio_percentual`) trafegam como **string decimal** (calculados com `Decimal` e `ROUND_HALF_EVEN` com 3 casas no servidor). O frontend nunca soma nem calcula mediana no cliente.
-3. **Isolamento por tenant:** todas as rotas de J4 exigem `Authorization: Bearer <id_token>` com `tenant_id` e `papel: "funcionario"` vindos das custom claims do token. Snapshot de outro tenant retorna `404` (não `403`, para não revelar existência).
-4. **Total e mediana cobrem todo o snapshot autorizado:** `total_kg_co2e`, `por_regiao`, `por_escopo` e `mediana_kg_co2e` representam o conjunto completo de dados do snapshot do tenant, **independentemente da página** retornada em `/unidades`.
+Este documento consolida o contrato HTTP **congelado na versão `0.4.0`** entre Tech Lead, Backend (`@felipeduque7`) e Frontend (`@heitormontt`) para o fechamento do MVP no Checkpoint 4.
 
 ---
 
-## 2. Rotas de J4
+## 1. Princípios do contrato v0.4.0
 
-| Método e Rota | Finalidade | Status principais |
-| --- | --- | --- |
-| `POST /v1/snapshots` | Gera (ou reutiliza) o snapshot imutável de uma competência (`{"competencia": "AAAA-MM"}`). | `201` (nova versão, `criado: true`), `200` (conteúdo idêntico, `criado: false`), `422` |
-| `GET /v1/agregados?competencia=AAAA-MM` | Atalho do dashboard: retorna o snapshot vigente (maior versão) da competência, com totais prontos (`total_kg_co2e`, `por_regiao`, `por_escopo`). | `200`, `404` (sem snapshot gerado para a competência) |
-| `GET /v1/snapshots` | Lista snapshots do tenant com paginação por cursor. | `200` |
-| `GET /v1/snapshots/{snapshot_id}` | Retorna um snapshot específico (imutável), com totais prontos por região e escopo. | `200`, `404` |
-| `GET /v1/snapshots/{snapshot_id}/unidades` | Lista as linhas por unidade do snapshot, ordenadas por posição no ranking e paginadas por cursor. | `200`, `404` |
-| `GET /v1/snapshots/{snapshot_id}/comparacao` | Retorna ranking, mediana, desvio percentual e alertas de anomalia (`|desvio| > 50%`) sobre todas as unidades elegíveis do snapshot. | `200`, `404` |
-
-> **Rota obsoleta:** `GET /v1/consolidado` permanece marcada como `deprecated: true` apenas para compatibilidade temporária e **não** deve ser usada pelo dashboard de J4.
+1. **Paginação global `20/100`:** toda rota paginada (`GET /v1/unidades`, `GET /v1/consumos`, `GET /v1/snapshots`, `GET /v1/snapshots/{id}/unidades`) usa cursor opaco com `limite` padrão `20` e máximo `100` (`1 <= limite <= 100`).
+2. **Precisão decimal homologada (ADR-009):** `Decimal` com `ROUND_HALF_EVEN` em 3 casas por lançamento + soma exata das parcelas já arredondadas. Valores trafegam como string decimal; o frontend não calcula totais nem mediana no cliente.
+3. **Leitura nunca gera escrita:** nenhuma rota `GET` cria ou altera snapshots. Toda agregação nasce em `POST /v1/snapshots`.
+4. **Isolamento multi-tenant 100%:** `tenant_id` e `papel: "funcionario"` vêm das custom claims do Firebase ID token; recurso de outro tenant retorna `404`.
+5. **Total e mediana cobrem todo o snapshot autorizado:** independem da página retornada em `/unidades`.
 
 ---
 
-## 3. Filtros e paginação por cursor
+## 2. Resumo das operações congeladas (v0.4.0)
 
-### Filtros suportados no CP3
+### J1 — Cadastro e gestão de unidades
 
-| Dimensão | Onde é aplicada | Formato / Regra |
-| --- | --- | --- |
-| **Competência** | `POST /v1/snapshots` (body), `GET /v1/agregados?competencia=`, `GET /v1/snapshots?competencia=` | `AAAA-MM` (ex.: `2026-10`). Ao trocar competência no frontend, limpar `snapshot_id` selecionado. |
-| **Snapshot** | Path `{snapshot_id}` em `/v1/snapshots/{id}`, `/unidades` e `/comparacao` | `{AAAA-MM}_v{NNN}` (ex.: `2026-10_v001`). Permite consultar tanto a versão vigente quanto versões históricas preservadas. |
-| **Região** | `GET /v1/snapshots/{id}/unidades?regiao=Sudeste` + totais pré-agregados em `snapshot.por_regiao` | Macrorregião do IBGE (`Norte`, `Nordeste`, `Centro-Oeste`, `Sudeste`, `Sul`) desde o CP4 (#48), ou `"--"` para unidades sem região. O filtro aceita o nome em qualquer caixa ou a UF, que é traduzida (`?regiao=SP` → Sudeste). |
-| **Escopo** | Totais pré-agregados em `snapshot.por_escopo` (`"1"` ou `"2"`) | Escopo 1 (emissões diretas: diesel, gasolina, GLP) e Escopo 2 (eletricidade). O frontend filtra/destaca o recorte a partir de `por_escopo` sem recalcular consumos brutos. |
-| **Unidade** | Linhas em `GET /v1/snapshots/{id}/unidades` e detalhe individual em `GET /v1/unidades/{unidade_id}` | Cada linha traz `unidade_id`, `unidade_nome`, `regiao`, `emissao_kg_co2e`, `fontes_lancadas`, `unidade_ativa`, `posicao`. |
+| Método e Rota | Regras principais |
+| --- | --- |
+| `POST /v1/unidades` | Exige `codigo` único por empresa (`409` em duplicata), `nome`, `cidade`, `uf` (2 letras), `ativa` (padrão `true`) e `fontes_esperadas` (lista de `fonte_id` do catálogo). |
+| `GET /v1/unidades` | Paginado por cursor (`20/100`). |
+| `GET /v1/unidades/{unidade_id}` | Retorna detalhe da unidade do tenant (`404` se inexistente ou de outro tenant). |
+| `PATCH /v1/unidades/{unidade_id}` | Edita campos cadastrais, `fontes_esperadas` e desativa/reativa (`ativa: false/true`), preservando histórico de lançamentos e snapshots. |
 
-### Paginação por cursor (padrão 20 / máximo 100)
+### J2 / J3 — Lançamentos, revisões imutáveis, recálculo e idempotência 24h
 
-Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
+> **`PUT /v1/consumos` foi removido no CP4** (ver [ADR-012](../arquitetura/decisoes_adrs/0012-revisoes-de-lancamento.md) e [ADR-006](../arquitetura/decisoes_adrs/0006-idempotencia-de-lancamentos.md)).
 
-- `limite`: inteiro entre `1` e `100` (padrão `20`). Valores fora da faixa retornam `422`.
-- `cursor`: opaco, corresponde ao campo `proximo_cursor` da página anterior (`null` quando não há próxima página).
-- Envelope de resposta (`Pagina[T]`):
-  ```json
-  {
-    "itens": [],
-    "total_na_pagina": 20,
-    "limite": 20,
-    "proximo_cursor": "unidade-020"
-  }
-  ```
+| Método e Rota | Regras principais |
+| --- | --- |
+| `POST /v1/consumos` | Cria a revisão `1` para `(unidade_id, competencia, fonte_id)`. Devolve `409` se já houver lançamento ativo ou chave cancelada. Aceita cabeçalho opcional `Idempotency-Key` (janela de 24h; mesma chave + mesmo corpo devolve a resposta original; mesma chave + corpo diferente devolve `409` — [ADR-014](../arquitetura/decisoes_adrs/0014-idempotencia-por-cabecalho.md)). |
+| `POST /v1/consumos/{consumo_id}/corrigir` | Exige `quantidade`, `unidade_medida`, `motivo` e `revisao_base` (controle otimista de concorrência: `409` se `revisao_base` divergir da revisão atual). Cria nova revisão imutável; aceita `Idempotency-Key`. |
+| `POST /v1/consumos/{consumo_id}/cancelar` | Cancelamento lógico exigindo `motivo` e `revisao_base` (`409` em conflito de concorrência). Lançamento cancelado sai de novos snapshots sem apagar histórico. |
+| `GET /v1/consumos/{consumo_id}/revisoes` | Lista o histórico imutável de revisões do lançamento com autoria, data e motivo. |
+| `POST /v1/consumos/{consumo_id}/recalculo?revisao=N` | Reproduz o cálculo da revisão vigente (ou da revisão histórica `N` informada) usando o fator da versão original, provando reprodutibilidade exata. |
 
----
+### J4 — Snapshots, macrorregião IBGE, pendências e comparação
 
-## 4. Região e tratamento explícito de unidade sem região
+| Método e Rota | Regras principais |
+| --- | --- |
+| `POST /v1/snapshots` | Gera (ou reutiliza por impressão digital) snapshot imutável da competência (`201` criado / `200` reutilizado), gravando totais, linhas por unidade (ordenadas pelo ranking), itens detalhados, empresa e aviso de fator preliminar. |
+| `GET /v1/agregados?competencia=AAAA-MM` | Atalho para o snapshot vigente da competência (`404` se ainda não gerado). |
+| `GET /v1/snapshots` | Lista snapshots do tenant, filtrável por `competencia`, paginado (`20/100`). |
+| `GET /v1/snapshots/{snapshot_id}` | Retorna o snapshot com `total_kg_co2e`, `por_regiao`, `por_escopo`, `unidades_pendentes`, `regioes_disponiveis`, `empresa_nome`, `versoes_de_fator` e `tem_fator_preliminar`. |
+| `GET /v1/snapshots/{snapshot_id}/unidades` | Paginado (`20/100`) na ordem do ranking, com filtros `?regiao=` (aceita macrorregião IBGE ou sigla da UF traduzida no servidor) e `?unidade_id=`. Cada linha expõe `situacao` (`coleta_completa`, `parcial`, `sem_coleta` etc.), `pendencias` / fontes faltantes, `emissao_kg_co2e` e `posicao`. |
+| `GET /v1/snapshots/{snapshot_id}/comparacao` | Ranking e desvio percentual contra a mediana sobre todas as unidades elegíveis (**ativas com `coleta_completa`**). Alerta apenas para `|desvio| > 50%` com >= 3 elegíveis e mediana positiva. |
 
-1. **Origem da região:** a região é a **macrorregião do IBGE** correspondente ao campo `uf` do cadastro da unidade (`tenants/{tenantId}/unidades/{unidadeId}`) — ex.: `SP` → `Sudeste`, `DF` → `Centro-Oeste`. *Atualizado no CP4 (#48, CA-04); no CP3 a região era a própria UF.*
-2. **Preservação no snapshot:** no momento de `POST /v1/snapshots`, a região resolvida é gravada de forma **imutável** tanto no agregado `por_regiao` do documento do snapshot quanto em cada documento da subcoleção `snapshots/{snapshot_id}/unidades/{unidade_id}`. Alterações futuras no cadastro da unidade não alteram snapshots já publicados.
-3. **Unidade sem região (tratamento explícito):** se uma unidade tiver `uf` ausente, `null`, vazia/espaços ou desconhecida no momento da geração, ela **não é excluída** do total da rede nem das linhas do snapshot. Ela recebe o marcador explícito **`"--"`**:
-   - aparece em `por_regiao` com `"regiao": "--"`;
-   - aparece em `/unidades` com `"regiao": "--"` e pode ser filtrada via `?regiao=--`;
-   - deve ser exibida pelo frontend como pendência cadastral ("Sem região / UF pendente").
+### J5 — Exportação auditável a partir do snapshot imutável
 
----
-
-## 5. Ranking, mediana, alertas e pendências
-
-### Ranking e mediana (`GET /v1/snapshots/{snapshot_id}/comparacao`)
-
-- **Abrangência:** calculado sobre **todas as unidades elegíveis do snapshot** (nunca apenas sobre a página atual de `/unidades`).
-- **Critério de elegibilidade no CP3:** unidade com `unidade_ativa == true` e `fontes_lancadas > 0`.
-- **Regras de disponibilidade (`disponivel`):**
-  - Requer no mínimo **3 unidades elegíveis** e **mediana > 0**.
-  - Quando não atendido, retorna `200` com `disponivel: false` e `motivo` descritivo (não é erro HTTP).
-- **Regra de alerta:** `alerta: true` somente quando `|desvio_percentual| > 50%`. Desvio exatamente igual a `+50%` ou `-50%` resulta em `alerta: false`.
-
-### Pendências e limitações explícitas do CP3
-
-- **Pendências visíveis no contrato atual:**
-  - Competência sem snapshot gerado (`404` em `GET /v1/agregados` com orientação para gerar via `POST /v1/snapshots`);
-  - Unidades sem UF cadastrada marcadas explicitamente com `"regiao": "--"`;
-  - Unidades com `fontes_lancadas == 0` (excluídas da elegibilidade de comparação).
-- **Pendência do CP3 fechada no CP4 (#48):** o cadastro tem `fontes_esperadas`; cada linha de `/unidades` traz `pendencias`, `parcial` e `coleta_completa`, e a mediana usa só unidades ativas com coleta completa. Ver [ADR-010](../arquitetura/decisoes_adrs/0010-snapshots-de-agregados.md) (atualizações do CP4) e [ADR-013](../arquitetura/decisoes_adrs/0013-exportacao-de-snapshots.md).
+| Método e Rota | Regras principais |
+| --- | --- |
+| `GET /v1/snapshots/{snapshot_id}/exportar.csv` | `text/csv; charset=utf-8` com coluna `secao` (`snapshot`, `regiao`, `escopo`, `unidade`, `item`), separador vírgula e ponto decimal. Lido exclusivamente do snapshot gravado. |
+| `GET /v1/snapshots/{snapshot_id}/exportar.pdf` | `application/pdf` com totais, unidades/pendências, comparação com a mediana, lançamentos com autoria, metodologia, aviso de fator preliminar (quando aplicável) e aviso explícito de que o relatório não constitui certificação. Mesmos números do dashboard e do CSV. |
 
 ---
 
-## 6. Evidências e rastreabilidade
+## 3. Região (Macrorregião IBGE) e unidade sem região
 
-- Implementação: [backend/app/routers/snapshots.py](../../backend/app/routers/snapshots.py), [backend/app/services/snapshots.py](../../backend/app/services/snapshots.py), [backend/app/dominio/agregacao.py](../../backend/app/dominio/agregacao.py).
-- Testes automatizados: [backend/tests/test_api_snapshots.py](../../backend/tests/test_api_snapshots.py), [backend/tests/test_dominio_agregacao.py](../../backend/tests/test_dominio_agregacao.py).
-- Contrato OpenAPI sincronizado e validado pelo CI (`lint`): [docs/api/openapi.yaml](openapi.yaml).
+1. **Derivação determinística:** a região do snapshot no CP4 é a **Macrorregião do IBGE** derivada da `UF` cadastrada na unidade (`Norte`, `Nordeste`, `Centro-Oeste`, `Sudeste`, `Sul` — ex.: `DF` → `Centro-Oeste`), preservada imutavelmente no snapshot.
+2. **Filtro amigável:** `GET /v1/snapshots/{id}/unidades?regiao=` aceita o nome da macrorregião em qualquer caixa ou a sigla da UF (traduzida automaticamente pelo servidor).
+3. **UF ausente ou desconhecida:** não é descartada do total nem das linhas; cai explicitamente em `"--"`, visível como pendência cadastral.
 
-## Extensões de completude e filtro por unidade (#55, conciliadas com a #48)
+---
 
-`GET /v1/snapshots/{id}/unidades` aceita `unidade_id` exato em conjunto
-com `regiao`. O filtro é aplicado antes da paginação. Os totais e a
-mediana continuam representando o snapshot inteiro.
+## 4. Evidências e rastreabilidade
 
-Snapshots novos preservam, por unidade, `fontes_esperadas` (do cadastro no
-momento da geração) e `fontes_faltantes` (as `pendencias` de unidade ativa;
-lista vazia para unidade desativada). Uma coleta registrada com valor zero
-conta como coleta. Unidades ativas com fontes esperadas e sem lançamento
-aparecem no fim da lista, **sem posição no ranking** (`posicao: null`), e não
-alteram os totais. No snapshot, `unidades_pendentes` conta as unidades ativas
-com faltas e `regioes_disponiveis` lista as regiões presentes nas linhas,
-inclusive as que só têm pendências.
-
-Os campos acima ficam nulos em snapshots gerados antes deles. Alterar as
-fontes esperadas gera outra versão para a mesma competência.
-
-**Lançamento sem sobrescrita:** o `PUT /v1/consumos?somente_criar=true`
-introduzido no #55 foi substituído pelo `POST /v1/consumos` da #48 (CA-03),
-que tem o mesmo efeito — cria a revisão 1 ou devolve 409 se a combinação
-unidade/competência/fonte já existe — e é o que o frontend passou a usar.
+- Contrato OpenAPI v0.4.0 sincronizado e validado pelo Redocly CLI: [docs/api/openapi.yaml](openapi.yaml).
+- Cobertura 100% de autorização e isolamento multi-tenant: [test_autorizacao.py](../../backend/tests/test_autorizacao.py) e [test_isolamento_tenant.py](../../backend/tests/test_isolamento_tenant.py).
