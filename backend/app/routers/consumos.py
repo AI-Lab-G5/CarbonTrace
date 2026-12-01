@@ -315,7 +315,7 @@ def _erro_de_alteracao(erro: ErroDeDominio) -> HTTPException:
     """
     if isinstance(erro, MotivoObrigatorio):
         return HTTPException(status_code=422, detail=erro.mensagem())
-    if isinstance(erro, (LancamentoCancelado, RevisaoDesatualizada)):
+    if isinstance(erro, LancamentoCancelado | RevisaoDesatualizada):
         return HTTPException(status_code=409, detail=erro.mensagem())
     return _erro_422(erro)
 
