@@ -1,8 +1,7 @@
 # ADR-007 - Modelo de dados e isolamento entre empresas
 
 **Registro original:** Aceito · **Data:** 2026-10-17 · **Autor:** Backend
-
-**Revisão de escopo em 25/10/2026:** este ADR descreve a base anterior; a aplicação ao alvo vigente é qualificada abaixo e no [planejamento do CP2](../../planejamento-checkpoint-2.md). As decisões de produto são mantidas em [ADR-008 de documentacao](https://github.com/AI-Lab-G5/documentacao/blob/main/docs/adr/ADR-008-recorte-crud.md). Atualizar texto não equivale a implementar.
+**Atualização CP4 (#47):** 2026-12-01 · **Status vigente:** Aceito e implementado (coleções CP4 + `deny-all` provado em CI)
 
 ## Contexto
 
@@ -20,8 +19,15 @@ esquecido. A consulta funciona, não dá erro, e retorna tudo.
 
 ```
 /tenants/{tenantId}/unidades/{unidadeId}
-/tenants/{tenantId}/registros/{registroId}
+/tenants/{tenantId}/consumos/{consumoId}
+/tenants/{tenantId}/consumos/{consumoId}/revisoes/{revisao}
+/tenants/{tenantId}/snapshots/{snapshotId}
+/tenants/{tenantId}/snapshots/{snapshotId}/unidades/{posicao}
+/tenants/{tenantId}/snapshots/{snapshotId}/itens/{consumoId}
+/tenants/{tenantId}/idempotencia/{chave}
 /fatores/{versao}                            ← global, somente leitura
+/empresas/{codigo}                           ← global, cadastro de código único
+/convites/{token}                            ← global, onboarding por convite
 ```
 
 Esquecer um `where` filtra demais e devolve vazio. Para vazar dado de outra
@@ -51,21 +57,13 @@ modelo.
 competência e unidade, vai ser preciso declará-los em
 `firestore.indexes.json` quando o volume crescer.
 
-## Papéis (RBAC)
+## Papéis (RBAC) e Security Rules (estado vigente no CP4)
 
-**Alvo aprovado:** somente funcionario, com conta individual e acesso às unidades da própria empresa. A tabela abaixo documenta os papéis do código legado; não deve orientar novas telas ou permissões. Backend adapta token/tenant/papel em #11/#21, TL revisa em #18 e QA testa as quatro negações por rota em #24.
+- **Papel único no MVP:** `funcionario`, atribuído via custom claim assinada no Firebase Auth (`tenant_id` e `papel: "funcionario"`), verificado pela dependência `funcionario_atual` em `backend/app/auth.py`.
+- **Cobertura de 100% das rotas:** validada automaticamente por `backend/tests/test_autorizacao.py` (incluindo `test_toda_rota_da_aplicacao_esta_declarada`) e `backend/tests/test_isolamento_tenant.py` (outra empresa → `404` em unidades, consumos, revisões, snapshots e exportações CSV/PDF).
+- **Firestore Rules `deny-all`:** `firebase/firestore.rules` bloqueia qualquer leitura/escrita direta de cliente (`allow read, write: if false;`). Toda operação passa pela API via Admin SDK. Comprovado automaticamente no CI pelo job `deny-all` (`qa/test_deny_all.py`).
 
-Firestore direto deverá ser deny-all para cliente anônimo e autenticado; a API/Admin SDK autoriza cada caso de uso. As Rules atuais ainda não atendem isso. A afirmação antiga de verificar o papel em Rules não substitui essa mudança, a cargo de #13 e dos testes de #24.
-
-| Papel | Pode |
-|---|---|
-| `leitor` | Consultar unidades, registros e consolidado |
-| `operador` | O acima, mais lançar e corrigir registros |
-| `gestor` | O acima, mais criar e editar unidades |
-
-O papel também vem de custom claim. Na base anterior, a verificação acontece em dois lugares -
-na API (`exige_escrita`) e nas regras do Firestore - porque uma delas é
-contornável se alguém chamar o Firestore direto do navegador.
+> **Nota histórica:** a tabela legada de 3 papéis (`leitor`, `operador`, `gestor`) e a verificação de papel em Rules do protótipo inicial foram descartadas e não orientam o MVP.
 
 ## Alternativas descartadas
 
