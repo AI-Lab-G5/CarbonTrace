@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Política de privacidade | CarbonTrace</title>
+    <meta name="description" content="Saiba quais dados o CarbonTrace usa para autenticação, gestão de acesso e registro de autoria." />
+    <style>
+      @font-face {
+        font-family: "Instrument Sans";
+        src: url("/fonts/instrument-sans-latin.woff2") format("woff2");
+        font-weight: 400 700;
+        font-display: swap;
+      }
+      body {
+        margin: 0;
+        background: #000;
+        color: #f3f4f6;
+        font: 1rem / 1.65 "Instrument Sans", system-ui, sans-serif;
+        color-scheme: dark;
+      }
+      main {
+        box-sizing: border-box;
+        width: min(100%, 74ch);
+        margin-inline: auto;
+        padding: clamp(2rem, 6vw, 4.5rem) clamp(1.25rem, 4vw, 2rem);
+      }
+      a {
+        color: #00e599;
+        text-underline-offset: .2em;
+        overflow-wrap: anywhere;
+      }
+      a:focus-visible { outline: 2px solid #00e599; outline-offset: .25rem; }
+      h1 { margin: 1.5rem 0 1rem; font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.12; letter-spacing: -.035em; }
+      h2 { margin: 2rem 0 .5rem; font-size: 1.3rem; line-height: 1.3; }
+      p { margin: 0 0 1rem; color: #a7bab0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a href="/">Voltar ao CarbonTrace</a>
+      <h1>Política de privacidade</h1>
+      <p>O CarbonTrace é uma aplicação de inventário de emissões de gases de efeito estufa. O responsável pelo tratamento de dados pessoais no aplicativo é Thomas Augusto Amorim de Araujo.</p>
+
+      <h2>Conta e login com Google</h2>
+      <p>Você pode entrar com e-mail e senha ou com sua Conta do Google. Ao entrar com o Google, você autoriza o Firebase Authentication a receber seu identificador de conta, e-mail e dados básicos de perfil, como nome e foto, quando disponíveis. O Firebase Authentication armazena os dados do cadastro. O CarbonTrace usa os dados do login para identificar sua conta, manter a sessão e conferir seu e-mail no resgate de um convite.</p>
+
+      <h2>Vínculo com a empresa e autoria</h2>
+      <p>O acesso aos registros de uma empresa depende de convite. O aplicativo confere o e-mail do convite e registra o vínculo entre a conta, a empresa e a permissão de acesso. Também registra quem criou ou atualizou unidades e consumos e quando cada alteração ocorreu. Seu navegador pode guardar temporariamente rascunhos de formulários durante a sessão.</p>
+
+      <h2>Hospedagem e dados técnicos</h2>
+      <p>O Google Firebase fornece a hospedagem do site, a autenticação e o banco de dados Firestore. O Render hospeda a API e recebe seus logs operacionais, como rota consultada, status, tempo de resposta e, para requisições autenticadas, o identificador da empresa quando disponível. O CarbonTrace usa esses logs para acompanhar o funcionamento da aplicação e diagnosticar falhas.</p>
+
+      <h2>Retenção e exclusão</h2>
+      <p>O CarbonTrace ainda não tem um prazo fixo de retenção para contas, vínculos e registros de autoria. O Firebase mantém as informações de autenticação até o responsável iniciar a exclusão da conta. A partir daí, o Firebase informa que remove essas informações de seus sistemas ativos e backups em até 180 dias. O serviço pode manter endereços IP registrados na autenticação por algumas semanas para prevenir abusos.</p>
+      <p>A exclusão da conta de autenticação e o tratamento dos registros da empresa são etapas separadas. Para solicitar a exclusão da conta e saber quais dados associados podem ser removidos, use o contato abaixo.</p>
+
+      <h2>Contato sobre seus dados</h2>
+      <p>Para tirar dúvidas ou solicitar acesso, correção ou exclusão de dados pessoais, escreva para <a href="mailto:cabontrac3@gmail.com">cabontrac3@gmail.com</a>.</p>
+    </main>
+  </body>
+</html>
