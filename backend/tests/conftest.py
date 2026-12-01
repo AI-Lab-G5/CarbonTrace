@@ -69,6 +69,38 @@ def _publicar_fatores(cliente: ClienteFake) -> None:
         )
 
 
+def publicar_versao_de_teste(
+    cliente: ClienteFake,
+    versao: str,
+    *,
+    vigencia_inicio: str,
+    status: str = "vigente",
+    valores: dict[str, str] | None = None,
+    base: str = "v2",
+) -> None:
+    """Publica uma versao de fatores derivada de uma real, so para o teste.
+
+    Serve para dois casos que o catalogo real nao cobre: um fator com
+    status diferente de `preliminar` (hoje todos sao), e numeros
+    redondos -- com eletricidade a 1,0 kg/kWh, 100 kWh dao 100 kg, e o
+    cenario de regressao pode ser conferido de cabeca.
+    """
+    from app.services.fatores import carregar_versao
+
+    conjunto = cliente.collection("fatores").document(base).get().to_dict()
+    conjunto["vigencia_inicio"] = vigencia_inicio
+    conjunto["status"] = status
+    fatores = []
+    for fator in conjunto["fatores"]:
+        fator = dict(fator, status=status)
+        if valores and fator["fonte_id"] in valores:
+            fator["kg_co2e_por_unidade"] = valores[fator["fonte_id"]]
+        fatores.append(fator)
+    conjunto["fatores"] = fatores
+    cliente.collection("fatores").document(versao).set(conjunto)
+    carregar_versao.cache_clear()
+
+
 @pytest.fixture(autouse=True)
 def banco(request, monkeypatch):
     """Banco limpo para cada teste marcado com precisa_banco.

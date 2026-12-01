@@ -392,8 +392,8 @@ class Consolidado(BaseModel):
 class TotalRegiaoSaida(BaseModel):
     regiao: str = Field(
         description=(
-            "UF da unidade em 2 letras maiusculas, preservada no snapshot; "
-            "'--' quando a unidade nao possui UF cadastrada."
+            "Macrorregiao do IBGE pela UF da unidade (CP4, #48), preservada "
+            "no snapshot; '--' quando a UF esta ausente ou e desconhecida."
         )
     )
     emissao_kg_co2e: Decimal
@@ -409,11 +409,24 @@ class LinhaUnidade(BaseModel):
     """Total de uma unidade dentro de um snapshot."""
 
     unidade_id: str
+    codigo: str | None = None
     unidade_nome: str
-    regiao: str
+    regiao: str = Field(description="Macrorregiao do IBGE; `--` para UF desconhecida")
     emissao_kg_co2e: Decimal
     fontes_lancadas: int
     unidade_ativa: bool
+    pendencias: list[str] = Field(
+        default_factory=list,
+        description="Fontes esperadas sem lancamento valido na competencia",
+    )
+    parcial: bool = Field(
+        default=False,
+        description="Lancou parte das fontes esperadas, mas nao todas",
+    )
+    coleta_completa: bool = Field(
+        default=False,
+        description="Lancou todas as fontes esperadas; condicao para entrar na mediana",
+    )
     posicao: int = Field(description="Posicao no ranking, 1 = maior emissao")
 
 
@@ -445,6 +458,18 @@ class Snapshot(SnapshotResumo):
 
     por_regiao: list[TotalRegiaoSaida]
     por_escopo: list[TotalEscopoSaida]
+    empresa_nome: str | None = None
+    versoes_de_fator: list[str] = Field(
+        default_factory=list,
+        description="Versoes de fator usadas pelos lancamentos que contam",
+    )
+    tem_fator_preliminar: bool = Field(
+        default=False,
+        description=(
+            "Algum lancamento que conta usa fator ainda preliminar: o total "
+            "pode mudar quando a versao definitiva for publicada."
+        ),
+    )
 
 
 class GeracaoSnapshot(BaseModel):
@@ -474,6 +499,7 @@ class SnapshotGerado(BaseModel):
 
 class LinhaComparacaoSaida(BaseModel):
     unidade_id: str
+    codigo: str | None = None
     unidade_nome: str
     emissao_kg_co2e: Decimal
     desvio_percentual: Decimal = Field(description="Contra a mediana, em %")

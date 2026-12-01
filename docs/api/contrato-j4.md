@@ -38,7 +38,7 @@ Este documento consolida o contrato HTTP e as regras de negócio da Jornada 4 (D
 | --- | --- | --- |
 | **Competência** | `POST /v1/snapshots` (body), `GET /v1/agregados?competencia=`, `GET /v1/snapshots?competencia=` | `AAAA-MM` (ex.: `2026-10`). Ao trocar competência no frontend, limpar `snapshot_id` selecionado. |
 | **Snapshot** | Path `{snapshot_id}` em `/v1/snapshots/{id}`, `/unidades` e `/comparacao` | `{AAAA-MM}_v{NNN}` (ex.: `2026-10_v001`). Permite consultar tanto a versão vigente quanto versões históricas preservadas. |
-| **Região** | `GET /v1/snapshots/{id}/unidades?regiao=SP` + totais pré-agregados em `snapshot.por_regiao` | Sigla da UF em 2 letras maiúsculas (normalizada no servidor via `.strip().upper()`), ou `"--"` para unidades sem região. |
+| **Região** | `GET /v1/snapshots/{id}/unidades?regiao=Sudeste` + totais pré-agregados em `snapshot.por_regiao` | Macrorregião do IBGE (`Norte`, `Nordeste`, `Centro-Oeste`, `Sudeste`, `Sul`) desde o CP4 (#48), ou `"--"` para unidades sem região. O filtro aceita o nome em qualquer caixa ou a UF, que é traduzida (`?regiao=SP` → Sudeste). |
 | **Escopo** | Totais pré-agregados em `snapshot.por_escopo` (`"1"` ou `"2"`) | Escopo 1 (emissões diretas: diesel, gasolina, GLP) e Escopo 2 (eletricidade). O frontend filtra/destaca o recorte a partir de `por_escopo` sem recalcular consumos brutos. |
 | **Unidade** | Linhas em `GET /v1/snapshots/{id}/unidades` e detalhe individual em `GET /v1/unidades/{unidade_id}` | Cada linha traz `unidade_id`, `unidade_nome`, `regiao`, `emissao_kg_co2e`, `fontes_lancadas`, `unidade_ativa`, `posicao`. |
 
@@ -62,9 +62,9 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
 
 ## 4. Região e tratamento explícito de unidade sem região
 
-1. **Origem da região:** no modelo atual, a região de cada lançamento é obtida do campo `uf` do cadastro da unidade (`tenants/{tenantId}/unidades/{unidadeId}`), normalizado com `.strip().upper()` (2 letras maiúsculas, ex.: `SP`, `RJ`, `MG`).
+1. **Origem da região:** a região é a **macrorregião do IBGE** correspondente ao campo `uf` do cadastro da unidade (`tenants/{tenantId}/unidades/{unidadeId}`) — ex.: `SP` → `Sudeste`, `DF` → `Centro-Oeste`. *Atualizado no CP4 (#48, CA-04); no CP3 a região era a própria UF.*
 2. **Preservação no snapshot:** no momento de `POST /v1/snapshots`, a região resolvida é gravada de forma **imutável** tanto no agregado `por_regiao` do documento do snapshot quanto em cada documento da subcoleção `snapshots/{snapshot_id}/unidades/{unidade_id}`. Alterações futuras no cadastro da unidade não alteram snapshots já publicados.
-3. **Unidade sem região (tratamento explícito):** se uma unidade tiver `uf` ausente, `null` ou vazia/espaços no momento da geração, ela **não é excluída** do total da rede nem das linhas do snapshot. Ela recebe o marcador explícito **`"--"`**:
+3. **Unidade sem região (tratamento explícito):** se uma unidade tiver `uf` ausente, `null`, vazia/espaços ou desconhecida no momento da geração, ela **não é excluída** do total da rede nem das linhas do snapshot. Ela recebe o marcador explícito **`"--"`**:
    - aparece em `por_regiao` com `"regiao": "--"`;
    - aparece em `/unidades` com `"regiao": "--"` e pode ser filtrada via `?regiao=--`;
    - deve ser exibida pelo frontend como pendência cadastral ("Sem região / UF pendente").
@@ -88,7 +88,7 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
   - Competência sem snapshot gerado (`404` em `GET /v1/agregados` com orientação para gerar via `POST /v1/snapshots`);
   - Unidades sem UF cadastrada marcadas explicitamente com `"regiao": "--"`;
   - Unidades com `fontes_lancadas == 0` (excluídas da elegibilidade de comparação).
-- **Pendência registrada (não declarada pronta no CP3):** o conceito de *fontes esperadas por unidade* (para distinguir coleta parcial de coleta completa por loja) depende de evolução do cadastro de unidades (lacuna L-03 em [rastreabilidade.md](../rastreabilidade.md) e [ADR-010](../arquitetura/decisoes_adrs/0010-snapshots-de-agregados.md)). A aritmética de mediana, ranking e limiar de ±50% já está implementada e testada no servidor.
+- **Pendência do CP3 fechada no CP4 (#48):** o cadastro tem `fontes_esperadas`; cada linha de `/unidades` traz `pendencias`, `parcial` e `coleta_completa`, e a mediana usa só unidades ativas com coleta completa. Ver [ADR-010](../arquitetura/decisoes_adrs/0010-snapshots-de-agregados.md) (atualizações do CP4) e [ADR-013](../arquitetura/decisoes_adrs/0013-exportacao-de-snapshots.md).
 
 ---
 

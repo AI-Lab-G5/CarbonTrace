@@ -13,7 +13,7 @@ pytestmark = pytest.mark.precisa_banco
 EMISSAO_1500_KWH = "63.900"
 
 
-def _criar_unidade(cliente, nome, uf="DF"):
+def _criar_unidade(cliente, nome, uf="DF", fontes_esperadas=("eletricidade",)):
     resposta = cliente.post(
         "/v1/unidades",
         json={
@@ -21,6 +21,7 @@ def _criar_unidade(cliente, nome, uf="DF"):
             "nome": nome,
             "cidade": "Brasilia",
             "uf": uf,
+            "fontes_esperadas": list(fontes_esperadas),
         },
     )
     assert resposta.status_code == 201
@@ -76,7 +77,7 @@ def rede(como_funcionario):
     unidades = {
         "a": _criar_unidade(como_funcionario, "Loja Asa Norte", "DF"),
         "b": _criar_unidade(como_funcionario, "Loja Taguatinga", "DF"),
-        "c": _criar_unidade(como_funcionario, "Centro de Distribuicao", "GO"),
+        "c": _criar_unidade(como_funcionario, "Centro de Distribuicao", "SP"),
     }
     for apelido, quantidade in (("a", "1500"), ("b", "1000"), ("c", "3000")):
         _lancar(como_funcionario, unidades[apelido], "2026-01", quantidade)
@@ -134,17 +135,29 @@ def test_numeros_saem_como_texto(como_funcionario, rede):
     assert all(isinstance(e["emissao_kg_co2e"], str) for e in snap["por_escopo"])
 
 
-def test_regiao_vem_da_uf(como_funcionario, rede):
-    """DF soma duas lojas (63,900 + 42,600); GO tem uma (127,800)."""
+def test_regiao_e_a_macrorregiao_do_ibge(como_funcionario, rede):
+    """DF e Centro-Oeste (63,900 + 42,600); SP e Sudeste (127,800)."""
     snap = como_funcionario.post(
         "/v1/snapshots", json={"competencia": "2026-01"}
     ).json()["snapshot"]
 
     por_regiao = {r["regiao"]: r for r in snap["por_regiao"]}
-    assert por_regiao["DF"]["emissao_kg_co2e"] == "106.500"
-    assert por_regiao["DF"]["unidades"] == 2
-    assert por_regiao["GO"]["emissao_kg_co2e"] == "127.800"
-    assert por_regiao["GO"]["unidades"] == 1
+    assert set(por_regiao) == {"Centro-Oeste", "Sudeste"}
+    assert por_regiao["Centro-Oeste"]["emissao_kg_co2e"] == "106.500"
+    assert por_regiao["Centro-Oeste"]["unidades"] == 2
+    assert por_regiao["Sudeste"]["emissao_kg_co2e"] == "127.800"
+    assert por_regiao["Sudeste"]["unidades"] == 1
+
+
+def test_uf_desconhecida_cai_em_sem_regiao_e_nao_some(como_funcionario):
+    unidade = _criar_unidade(como_funcionario, "Loja Exterior", "XX")
+    _lancar(como_funcionario, unidade, "2026-01", "1500")
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+
+    assert [r["regiao"] for r in snap["por_regiao"]] == ["--"]
+    assert snap["total_kg_co2e"] == EMISSAO_1500_KWH
 
 
 def test_recortes_batem_com_o_total_pela_api(como_funcionario, rede):
@@ -181,7 +194,9 @@ def test_meses_sao_independentes(como_funcionario, rede):
 
     assert janeiro["total_kg_co2e"] == "234.300"
     assert fevereiro["total_kg_co2e"] == "85.200"
-    assert fevereiro["unidades_no_total"] == 1
+    # As outras duas lojas nao lancaram em fevereiro e aparecem com zero
+    # e pendencia -- o total nao muda, mas ninguem some do dashboard.
+    assert fevereiro["unidades_no_total"] == 3
 
 
 def test_competencia_invalida_e_recusada(como_funcionario):
@@ -361,16 +376,29 @@ def test_filtro_por_regiao(como_funcionario, rede):
         "/v1/snapshots", json={"competencia": "2026-01"}
     ).json()["snapshot"]
 
-    df = como_funcionario.get(
-        f"/v1/snapshots/{snap['id']}/unidades?regiao=DF"
-    ).json()
-    assert df["total_na_pagina"] == 2
-    assert all(u["regiao"] == "DF" for u in df["itens"])
+    base = f"/v1/snapshots/{snap['id']}/unidades"
 
-    go = como_funcionario.get(
-        f"/v1/snapshots/{snap['id']}/unidades?regiao=go"
+    centro = como_funcionario.get(f"{base}?regiao=centro-oeste").json()
+    assert centro["total_na_pagina"] == 2
+    assert all(u["regiao"] == "Centro-Oeste" for u in centro["itens"])
+
+    # Quem ainda manda UF, como no CP3, recebe a regiao dela.
+    assert como_funcionario.get(f"{base}?regiao=sp").json()["total_na_pagina"] == 1
+    assert como_funcionario.get(f"{base}?regiao=DF").json()["total_na_pagina"] == 2
+
+    assert como_funcionario.get(f"{base}?regiao=Atlantida").json()["itens"] == []
+
+
+def test_filtro_por_unidade(como_funcionario, rede):
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+
+    uma = como_funcionario.get(
+        f"/v1/snapshots/{snap['id']}/unidades?unidade_id={rede['b']}"
     ).json()
-    assert go["total_na_pagina"] == 1
+    assert [u["unidade_id"] for u in uma["itens"]] == [rede["b"]]
+    assert uma["itens"][0]["codigo"] == "loja-taguatinga"
 
 
 def test_posicao_do_ranking_vem_gravada(como_funcionario, rede):
@@ -489,3 +517,165 @@ def test_empresa_b_gera_o_proprio_snapshot_sem_ver_a_a(
 
     assert snap_b["total_kg_co2e"] == "42.600"
     assert snap_b["unidades_no_total"] == 1
+
+
+# --------------------------------------------------------------------
+# CA-04 da #48: pendencias e coleta parcial
+# --------------------------------------------------------------------
+
+
+def test_loja_que_nao_lancou_aparece_com_todas_as_fontes_pendentes(
+    como_funcionario, rede
+):
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-02"}
+    ).json()["snapshot"]
+
+    linhas = como_funcionario.get(f"/v1/snapshots/{snap['id']}/unidades").json()
+    por_id = {u["unidade_id"]: u for u in linhas["itens"]}
+
+    assert por_id[rede["b"]]["emissao_kg_co2e"] == "0.000"
+    assert por_id[rede["b"]]["pendencias"] == ["eletricidade"]
+    assert por_id[rede["b"]]["coleta_completa"] is False
+    assert por_id[rede["a"]]["pendencias"] == []
+    assert por_id[rede["a"]]["coleta_completa"] is True
+
+
+def test_coleta_parcial_marcada_e_fora_da_mediana(como_funcionario, rede):
+    """Loja que lancou eletricidade mas devia diesel tambem: parcial."""
+    parcial = _criar_unidade(
+        como_funcionario,
+        "Loja Parcial",
+        "RJ",
+        fontes_esperadas=("eletricidade", "diesel"),
+    )
+    _lancar(como_funcionario, parcial, "2026-01", "100")
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+
+    linha = como_funcionario.get(
+        f"/v1/snapshots/{snap['id']}/unidades?unidade_id={parcial}"
+    ).json()["itens"][0]
+    assert linha["parcial"] is True
+    assert linha["pendencias"] == ["diesel"]
+
+    comp = como_funcionario.get(f"/v1/snapshots/{snap['id']}/comparacao").json()
+    assert comp["elegiveis"] == 3
+    assert parcial not in {linha["unidade_id"] for linha in comp["linhas"]}
+
+
+def test_cancelado_some_do_snapshot_e_vira_pendencia(como_funcionario, rede):
+    consumo_id = f"{rede['c']}_2026-01_eletricidade"
+    resposta = como_funcionario.post(
+        f"/v1/consumos/{consumo_id}/cancelar",
+        json={"motivo": "lancado na loja errada", "revisao_base": 1},
+    )
+    assert resposta.status_code == 200, resposta.text
+
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+    assert snap["total_kg_co2e"] == "106.500"
+
+    linha = como_funcionario.get(
+        f"/v1/snapshots/{snap['id']}/unidades?unidade_id={rede['c']}"
+    ).json()["itens"][0]
+    assert linha["emissao_kg_co2e"] == "0.000"
+    assert linha["pendencias"] == ["eletricidade"]
+
+
+def test_declarar_fonte_esperada_gera_versao_nova(como_funcionario, rede):
+    """Nenhum numero mudou, mas a loja passou a dever diesel: o snapshot
+    diz outra coisa, e reenviar nao pode devolver o antigo."""
+    primeira = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+
+    resposta = como_funcionario.patch(
+        f"/v1/unidades/{rede['a']}",
+        json={"fontes_esperadas": ["eletricidade", "diesel"]},
+    )
+    assert resposta.status_code == 200, resposta.text
+
+    segunda = como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"})
+    assert segunda.status_code == 201
+    assert segunda.json()["snapshot"]["versao"] == primeira["versao"] + 1
+    assert segunda.json()["snapshot"]["total_kg_co2e"] == primeira["total_kg_co2e"]
+
+
+def test_snapshot_anterior_ao_cp4_mantem_a_regra_com_que_foi_publicado(
+    como_funcionario, rede
+):
+    """Linhas gravadas sem `coleta_completa` usam a regra antiga
+    (ativa e com alguma fonte lancada): reler um relatorio antigo nao
+    pode mudar o ranking que ele mostrou."""
+    from app.db import colecao_do_tenant
+    from tests.conftest import TENANT_A
+
+    parcial = _criar_unidade(
+        como_funcionario, "Loja Parcial", "RJ", fontes_esperadas=("eletricidade", "diesel")
+    )
+    _lancar(como_funcionario, parcial, "2026-01", "100")
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+
+    linhas = (
+        colecao_do_tenant(TENANT_A, "snapshots")
+        .document(snap["id"])
+        .collection("unidades")
+    )
+    for doc in list(linhas.stream()):
+        dados = doc.to_dict()
+        for campo in ("codigo", "pendencias", "parcial", "coleta_completa"):
+            dados.pop(campo)
+        linhas.document(doc.id).set(dados)
+
+    comp = como_funcionario.get(f"/v1/snapshots/{snap['id']}/comparacao").json()
+    assert comp["elegiveis"] == 4
+
+    antiga = como_funcionario.get(
+        f"/v1/snapshots/{snap['id']}/unidades?unidade_id={parcial}"
+    ).json()["itens"][0]
+    assert antiga["codigo"] is None
+    assert antiga["pendencias"] == []
+
+
+def test_unidade_desativada_fica_no_total_mas_fora_da_mediana(como_funcionario, rede):
+    """Desativar nao reescreve o passado (o total fica), mas uma loja
+    fechada nao serve de referencia para as abertas."""
+    resposta = como_funcionario.patch(f"/v1/unidades/{rede['c']}", json={"ativa": False})
+    assert resposta.status_code == 200, resposta.text
+
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+    assert snap["total_kg_co2e"] == "234.300"
+
+    comp = como_funcionario.get(f"/v1/snapshots/{snap['id']}/comparacao").json()
+    assert comp["elegiveis"] == 2
+    assert rede["c"] not in {linha["unidade_id"] for linha in comp["linhas"]}
+
+
+def test_paginas_de_unidades_seguem_o_ranking(como_funcionario):
+    """Pagina 1 e o topo do ranking. Seis lojas com emissoes distintas e
+    ids aleatorios: se a pagina seguisse o id, a chance de sair na ordem
+    certa por acaso seria de 1 em 720."""
+    for indice in range(6):
+        unidade = _criar_unidade(como_funcionario, f"Loja {indice}", "SP")
+        _lancar(como_funcionario, unidade, "2026-01", str(1000 + 100 * indice))
+    snap = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+
+    posicoes, cursor = [], None
+    while True:
+        url = f"/v1/snapshots/{snap['id']}/unidades?limite=2"
+        pagina = como_funcionario.get(url + (f"&cursor={cursor}" if cursor else "")).json()
+        posicoes += [u["posicao"] for u in pagina["itens"]]
+        cursor = pagina["proximo_cursor"]
+        if not cursor:
+            break
+
+    assert posicoes == [1, 2, 3, 4, 5, 6]

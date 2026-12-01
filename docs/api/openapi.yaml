@@ -13,7 +13,7 @@ info:
 
     Todo dado de cliente vive sob /tenants/{tenantId}/ e o tenant vem das claims do
     ID token, nunca de parametro do cliente. Apenas /healthz e /readyz sao publicas.'
-  version: 0.3.0
+  version: 0.4.0
   license:
     name: Proprietary
 paths:
@@ -878,9 +878,19 @@ paths:
           anyOf:
           - type: string
           - type: 'null'
-          description: Filtra por UF
+          description: Macrorregiao do IBGE (qualquer caixa) ou UF, que e traduzida
           title: Regiao
-        description: Filtra por UF
+        description: Macrorregiao do IBGE (qualquer caixa) ou UF, que e traduzida
+      - name: unidade_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Uma unidade so
+          title: Unidade Id
+        description: Uma unidade so
       - name: limite
         in: query
         required: false
@@ -920,8 +930,9 @@ paths:
       tags:
       - agregados
       summary: Ranking e desvio contra a mediana (CA-06)
-      description: 'Elegivel: unidade ativa com pelo menos uma fonte lancada. Alerta
-        so quando o desvio absoluto passa de 50%, com no minimo 3 elegiveis e mediana
+      description: 'Elegivel: unidade ativa com todas as fontes esperadas lancadas
+        (`coleta_completa`). Empate no ranking: pelo codigo da unidade. Alerta so
+        quando o desvio absoluto passa de 50%, com no minimo 3 elegiveis e mediana
         positiva; exatamente +/-50% nao alerta. Fora disso, `disponivel: false` com
         o motivo.'
       operationId: obter_comparacao_v1_snapshots__snapshot_id__comparacao_get
@@ -941,6 +952,72 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ComparacaoSaida'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant
+  /v1/snapshots/{snapshot_id}/exportar.csv:
+    get:
+      tags:
+      - agregados
+      summary: Exporta o snapshot em CSV
+      description: 'Uma tabela so, com a coluna `secao` (snapshot, regiao, escopo,
+        unidade, item). Virgula, ponto decimal, UTF-8. Sai do snapshot gravado: exportar
+        de novo da o mesmo arquivo, a menos de `exportado_em`.'
+      operationId: exportar_csv_v1_snapshots__snapshot_id__exportar_csv_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: snapshot_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Snapshot Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            text/csv: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Token ausente, inválido ou expirado
+        '403':
+          description: Usuário sem acesso ao tenant
+  /v1/snapshots/{snapshot_id}/exportar.pdf:
+    get:
+      tags:
+      - agregados
+      summary: Exporta o snapshot em PDF
+      description: Relatorio com totais, unidades e pendencias, comparacao com a mediana,
+        lancamentos, metodologia, aviso de fator preliminar e aviso de que nao e certificacao.
+        Mesmos numeros do CSV e do dashboard, lidos do snapshot gravado.
+      operationId: exportar_pdf_v1_snapshots__snapshot_id__exportar_pdf_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: snapshot_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Snapshot Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/pdf: {}
         '422':
           description: Validation Error
           content:
@@ -1445,6 +1522,11 @@ components:
         unidade_id:
           type: string
           title: Unidade Id
+        codigo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Codigo
         unidade_nome:
           type: string
           title: Unidade Nome
@@ -1489,12 +1571,18 @@ components:
         unidade_id:
           type: string
           title: Unidade Id
+        codigo:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Codigo
         unidade_nome:
           type: string
           title: Unidade Nome
         regiao:
           type: string
           title: Regiao
+          description: Macrorregiao do IBGE; `--` para UF desconhecida
         emissao_kg_co2e:
           type: string
           title: Emissao Kg Co2E
@@ -1504,6 +1592,22 @@ components:
         unidade_ativa:
           type: boolean
           title: Unidade Ativa
+        pendencias:
+          items:
+            type: string
+          type: array
+          title: Pendencias
+          description: Fontes esperadas sem lancamento valido na competencia
+        parcial:
+          type: boolean
+          title: Parcial
+          description: Lancou parte das fontes esperadas, mas nao todas
+          default: false
+        coleta_completa:
+          type: boolean
+          title: Coleta Completa
+          description: Lancou todas as fontes esperadas; condicao para entrar na mediana
+          default: false
         posicao:
           type: integer
           title: Posicao
@@ -1775,6 +1879,23 @@ components:
             $ref: '#/components/schemas/TotalEscopoSaida'
           type: array
           title: Por Escopo
+        empresa_nome:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Empresa Nome
+        versoes_de_fator:
+          items:
+            type: string
+          type: array
+          title: Versoes De Fator
+          description: Versoes de fator usadas pelos lancamentos que contam
+        tem_fator_preliminar:
+          type: boolean
+          title: Tem Fator Preliminar
+          description: 'Algum lancamento que conta usa fator ainda preliminar: o total
+            pode mudar quando a versao definitiva for publicada.'
+          default: false
       type: object
       required:
       - id
@@ -1875,8 +1996,8 @@ components:
         regiao:
           type: string
           title: Regiao
-          description: UF da unidade em 2 letras maiusculas, preservada no snapshot;
-            '--' quando a unidade nao possui UF cadastrada.
+          description: 'Macrorregiao do IBGE pela UF da unidade (CP4, #48), preservada
+            no snapshot; ''--'' quando a UF esta ausente ou e desconhecida.'
         emissao_kg_co2e:
           type: string
           title: Emissao Kg Co2E
