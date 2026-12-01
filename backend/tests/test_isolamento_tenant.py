@@ -209,3 +209,74 @@ def test_consulta_de_empresa_nao_expoe_dado_de_outra(como_funcionario, como_outr
     assert resposta.status_code == 200
     extras = set(resposta.json()) - {"codigo", "nome"}
     assert all(campo.startswith(("criado_", "atualizado_")) for campo in extras), extras
+
+
+# --------------------------------------------------------------------
+# J1 (PATCH), J3 (recalculo por revisao), J4 (snapshots/agregados) e J5 (CSV/PDF)
+# Cobertura 100% de isolamento multi-tenant (#47 CA-02)
+# --------------------------------------------------------------------
+
+
+@pytest.fixture
+def snapshot_da_empresa_a(como_funcionario, consumo_da_empresa_a) -> str:
+    resposta = como_funcionario.post(
+        "/v1/snapshots",
+        json={"competencia": "2026-01"},
+    )
+    assert resposta.status_code == 201
+    return resposta.json()["snapshot"]["id"]
+
+
+def test_nao_edita_ou_desativa_unidade_alheia(
+    como_funcionario, como_outra_empresa, unidade_da_empresa_a
+):
+    resposta = como_outra_empresa.patch(
+        f"/v1/unidades/{unidade_da_empresa_a}",
+        json={"ativa": False, "nome": "Invadida"},
+    )
+    assert resposta.status_code == 404
+
+    intacta = como_funcionario.get(f"/v1/unidades/{unidade_da_empresa_a}").json()
+    assert intacta["ativa"] is True
+    assert intacta["nome"] == "Loja Centro"
+
+
+def test_recalculo_de_revisao_historica_alheia_e_barrado(
+    como_outra_empresa, consumo_da_empresa_a
+):
+    resposta = como_outra_empresa.post(
+        f"/v1/consumos/{consumo_da_empresa_a}/recalculo?revisao=1"
+    )
+    assert resposta.status_code == 404
+
+
+def test_listagem_de_snapshots_nao_mistura(como_outra_empresa, snapshot_da_empresa_a):
+    pagina = como_outra_empresa.get("/v1/snapshots").json()
+    vistos = {s["id"] for s in pagina["itens"]}
+    assert snapshot_da_empresa_a not in vistos
+
+
+def test_agregado_vigente_de_outra_empresa_nao_vaza(
+    como_outra_empresa, snapshot_da_empresa_a
+):
+    resposta = como_outra_empresa.get("/v1/agregados?competencia=2026-01")
+    assert resposta.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "sufixo",
+    [
+        "",
+        "/unidades",
+        "/comparacao",
+        "/exportar.csv",
+        "/exportar.pdf",
+    ],
+)
+def test_snapshot_e_exportacoes_de_outra_empresa_retornam_404(
+    como_outra_empresa, snapshot_da_empresa_a, sufixo
+):
+    resposta = como_outra_empresa.get(
+        f"/v1/snapshots/{snapshot_da_empresa_a}{sufixo}"
+    )
+    assert resposta.status_code == 404
