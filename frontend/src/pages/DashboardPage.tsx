@@ -3,6 +3,7 @@ import { useNavigationType, useSearchParams } from 'react-router';
 import type { User } from 'firebase/auth';
 import { ApiError, request } from '@/api';
 import { FormFeedback } from '@/components/FormFeedback';
+import { SnapshotExports } from '@/components/dashboard/SnapshotExports';
 import { DashboardFilters, DashboardPanel, type Selection } from '@/components/dashboard/DashboardPanel';
 import type { Pagina, Snapshot, SnapshotSummary, SnapshotComparison, SnapshotUnit } from '@/types/api';
 import { formatDecimal } from '@/utils/decimal';
@@ -154,7 +155,7 @@ function DashboardMonth({ month, read, user, expired, selection, onSnapshot, onF
       {generationMessage && <p role="status">{generationMessage}</p>}
       <FormFeedback message={generationError}/>
     </section>
-    <SnapshotResult key={JSON.stringify([selection.snapshot, generation])} selection={selection} read={read} onFilter={onFilter}/>
+    <SnapshotResult key={JSON.stringify([selection.snapshot, generation])} selection={selection} read={read} onFilter={onFilter} user={user} expired={expired}/>
   </>;
 }
 
@@ -182,7 +183,8 @@ function SnapshotPicker({ month, read, cursor, snapshot, onSelect, onPage, pageS
   </>;
 }
 
-function SnapshotResult({ selection, read, onFilter }: {
+function SnapshotResult({ selection, read, onFilter, user, expired }: {
+  user: User; expired: () => void;
   selection: Selection; read: ReadApi; onFilter: (name: 'regiao' | 'unidade', value: string) => void;
 }) {
   const { month, snapshot: snapshotId, region, unit } = selection;
@@ -198,6 +200,7 @@ function SnapshotResult({ selection, read, onFilter }: {
       {(snapshot.regioes_disponiveis ?? snapshot.por_regiao.map(item => item.regiao)).map(value => <option key={value} value={value}>{regionName(value)}</option>)}
     </select></label>
     <p className="nota">Os filtros alteram as linhas de unidades. Totais e mediana abrangem o snapshot inteiro.</p>
+    <SnapshotExports key={`export-${snapshot.id}`} id={snapshot.id} user={user} expired={expired}/>
     {snapshot.tem_fator_preliminar && <p className="nota">O snapshot usa fator de emissão preliminar.</p>}
     <SnapshotData key={snapshot.id} snapshot={snapshot} read={read} region={region} unit={unit} onUnit={value => onFilter('unidade', value)}/>
   </section>;

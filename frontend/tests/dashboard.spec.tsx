@@ -130,3 +130,52 @@ test('restaura o snapshot escolhido e o recorte diretamente da URL', async () =>
   expect(screen.getByLabelText('Região')).toHaveValue('Centro-Oeste');
   expect(api).toHaveBeenCalledWith(`/v1/snapshots/${first}/unidades?limite=20&regiao=Centro-Oeste&unidade_id=u1`, 'test-token', expect.anything());
 });
+
+test('exporta PDF e CSV do snapshot escolhido e permite repetir após falha', async () => {
+  api.mockImplementation(async path => {
+    if (path.startsWith('/v1/snapshots?')) return { itens: [latest], proximo_cursor: null };
+    if (path === `/v1/snapshots/${first}`) return latest;
+    if (path.endsWith('/comparacao')) return comparison;
+    if (path.includes('/unidades?')) return { itens: [unit], proximo_cursor: null };
+    throw new Error('Rota inesperada');
+  });
+  const fetcher = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response('falha', { status: 503 }))
+    .mockResolvedValueOnce(new Response('%PDF-1.7', { headers: { 'Content-Type': 'application/pdf' } }))
+    .mockResolvedValueOnce(new Response('snapshot;emissao', { headers: { 'Content-Type': 'text/csv; charset=utf-8' } }));
+  const filenames: string[] = [];
+  const objectURL = vi.fn(() => 'blob:download-test');
+  const originalURL = URL;
+  class DownloadURL extends originalURL {
+    static createObjectURL = objectURL;
+    static revokeObjectURL = vi.fn();
+  }
+  vi.stubGlobal('URL', DownloadURL);
+  vi.stubGlobal('fetch', fetcher);
+  const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    filenames.push(this.download);
+  });
+  try {
+    setup(`/dashboard?competencia=2026-01&snapshot=${first}&regiao=Centro-Oeste`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Exportar PDF' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível exportar PDF');
+    expect(screen.getByLabelText('Snapshot')).toHaveValue(first);
+    expect(screen.getByLabelText('Região')).toHaveValue('Centro-Oeste');
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByText('Download de PDF iniciado.')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+    expect(await screen.findByText('Download de CSV iniciado.')).toBeVisible();
+    expect(filenames).toEqual([`carbontrace-${first}.pdf`, `carbontrace-${first}.csv`]);
+    expect(objectURL).toHaveBeenCalledTimes(2);
+    expect(fetcher.mock.calls.map(([path, init]) => [path, new Headers(init?.headers).get('Authorization')])).toEqual([
+      [`/api/v1/snapshots/${first}/exportar.pdf`, 'Bearer test-token'],
+      [`/api/v1/snapshots/${first}/exportar.pdf`, 'Bearer test-token'],
+      [`/api/v1/snapshots/${first}/exportar.csv`, 'Bearer test-token'],
+    ]);
+    expect(screen.getByLabelText('Snapshot')).toHaveValue(first);
+    expect(screen.getByLabelText('Região')).toHaveValue('Centro-Oeste');
+  } finally {
+    anchorClick.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
