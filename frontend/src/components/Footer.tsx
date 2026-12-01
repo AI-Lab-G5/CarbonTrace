@@ -29,7 +29,11 @@ export function Footer({ compact = false }: { compact?: boolean }) {
           </div>
         </div>
       </div>
-      <div className="footer-bottom"><p>Demonstração — CarbonTrace · {anoAtual}</p><p>Da coleta à consciência ambiental.</p></div>
+      <div className="footer-bottom">
+        <p>Demonstração — CarbonTrace · {anoAtual}</p>
+        <p><a className="text-link" href="/privacidade.html">Política de privacidade</a></p>
+        <p>Da coleta à consciência ambiental.</p>
+      </div>
     </footer>
   );
 }
