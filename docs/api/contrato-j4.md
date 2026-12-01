@@ -40,7 +40,7 @@ Este documento consolida o contrato HTTP e as regras de negócio da Jornada 4 (D
 | **Snapshot** | Path `{snapshot_id}` em `/v1/snapshots/{id}`, `/unidades` e `/comparacao` | `{AAAA-MM}_v{NNN}` (ex.: `2026-10_v001`). Permite consultar tanto a versão vigente quanto versões históricas preservadas. |
 | **Região** | `GET /v1/snapshots/{id}/unidades?regiao=SP` + totais pré-agregados em `snapshot.por_regiao` | Sigla da UF em 2 letras maiúsculas (normalizada no servidor via `.strip().upper()`), ou `"--"` para unidades sem região. |
 | **Escopo** | Totais pré-agregados em `snapshot.por_escopo` (`"1"` ou `"2"`) | Escopo 1 (emissões diretas: diesel, gasolina, GLP) e Escopo 2 (eletricidade). O frontend filtra/destaca o recorte a partir de `por_escopo` sem recalcular consumos brutos. |
-| **Unidade** | Linhas em `GET /v1/snapshots/{id}/unidades` e detalhe individual em `GET /v1/unidades/{unidade_id}` | Cada linha traz `unidade_id`, `unidade_nome`, `regiao`, `emissao_kg_co2e`, `fontes_lancadas`, `unidade_ativa`, `posicao`. |
+| **Unidade** | Linhas em `GET /v1/snapshots/{id}/unidades` e detalhe individual em `GET /v1/unidades/{unidade_id}` | Use `unidade_id` na consulta do snapshot. Cada linha traz `unidade_id`, `unidade_nome`, `regiao`, `emissao_kg_co2e`, `fontes_lancadas`, `unidade_ativa`, `posicao`. |
 
 ### Paginação por cursor (padrão 20 / máximo 100)
 
@@ -76,7 +76,7 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
 ### Ranking e mediana (`GET /v1/snapshots/{snapshot_id}/comparacao`)
 
 - **Abrangência:** calculado sobre **todas as unidades elegíveis do snapshot** (nunca apenas sobre a página atual de `/unidades`).
-- **Critério de elegibilidade no CP3:** unidade com `unidade_ativa == true` e `fontes_lancadas > 0`.
+- **Critério de elegibilidade no CP3:** unidade ativa com coleta e sem fonte esperada faltante. Snapshots antigos ou unidades sem configuração de fontes mantêm a regra anterior de unidade ativa com pelo menos uma fonte lançada.
 - **Regras de disponibilidade (`disponivel`):**
   - Requer no mínimo **3 unidades elegíveis** e **mediana > 0**.
   - Quando não atendido, retorna `200` com `disponivel: false` e `motivo` descritivo (não é erro HTTP).
@@ -88,7 +88,6 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
   - Competência sem snapshot gerado (`404` em `GET /v1/agregados` com orientação para gerar via `POST /v1/snapshots`);
   - Unidades sem UF cadastrada marcadas explicitamente com `"regiao": "--"`;
   - Unidades com `fontes_lancadas == 0` (excluídas da elegibilidade de comparação).
-- **Pendência registrada (não declarada pronta no CP3):** o conceito de *fontes esperadas por unidade* (para distinguir coleta parcial de coleta completa por loja) depende de evolução do cadastro de unidades (lacuna L-03 em [rastreabilidade.md](../rastreabilidade.md) e [ADR-010](../arquitetura/decisoes_adrs/0010-snapshots-de-agregados.md)). A aritmética de mediana, ranking e limiar de ±50% já está implementada e testada no servidor.
 
 ---
 
@@ -97,3 +96,23 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
 - Implementação: [backend/app/routers/snapshots.py](../../backend/app/routers/snapshots.py), [backend/app/services/snapshots.py](../../backend/app/services/snapshots.py), [backend/app/dominio/agregacao.py](../../backend/app/dominio/agregacao.py).
 - Testes automatizados: [backend/tests/test_api_snapshots.py](../../backend/tests/test_api_snapshots.py), [backend/tests/test_dominio_agregacao.py](../../backend/tests/test_dominio_agregacao.py).
 - Contrato OpenAPI sincronizado e validado pelo CI (`lint`): [docs/api/openapi.yaml](openapi.yaml).
+
+## Extensões de completude e filtro por unidade
+
+`GET /v1/snapshots/{id}/unidades` aceita `unidade_id` exato em conjunto
+com `regiao`. O filtro é aplicado antes da paginação. Os totais e a
+mediana continuam representando o snapshot inteiro.
+
+Snapshots novos preservam `fontes_esperadas` do cadastro no momento da
+geração e `fontes_faltantes` por unidade ativa. Uma coleta registrada
+com valor zero conta como coleta. Unidades ativas com fontes esperadas
+e sem lançamento também aparecem, sem posição no ranking, e não
+alteram os totais. `unidades_pendentes` resume as unidades com faltas
+e `regioes_disponiveis` inclui UFs com pendências mesmo sem totais.
+Os campos novos ficam nulos em snapshots antigos que não os registraram.
+Alterar a configuração pode gerar outra versão para a mesma competência.
+
+`PUT /v1/consumos?somente_criar=true` retorna 409 se já tiver um
+lançamento na mesma unidade, fonte e competência. A criação usa a
+precondição de inexistência do documento no Firestore. O modo padrão
+do endpoint continua compatível com as integrações existentes.

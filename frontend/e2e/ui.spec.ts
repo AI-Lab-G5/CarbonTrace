@@ -113,6 +113,7 @@ test('cadastro destaca unidade e abre coleta na loja selecionada', async ({ page
   await page.getByLabel('Nome', { exact: true }).fill('Loja Norte');
   await page.getByLabel('Cidade', { exact: true }).fill('São Paulo');
   await page.getByLabel('UF', { exact: true }).fill('sp');
+  await page.getByLabel('Código da unidade').fill('norte');
   await page.getByRole('button', { name: 'Cadastrar', exact: true }).click();
   await expect(page.getByText('✓ Unidade cadastrada.')).toBeVisible();
   const card = page.getByRole('listitem').filter({ hasText: 'Loja Norte' });
@@ -269,4 +270,17 @@ test('telas completas comportam texto longo, zoom e tamanhos intermediários', a
     await page.screenshot({ path: testInfo.outputPath(`${name}-polish-mobile.png`), fullPage: true, animations: 'disabled' });
   }
   expect(errors).toEqual([]);
+});
+
+test('dashboard exige sessão e só consulta uma competência selecionada', async ({page}) => {
+ await setupApi(page);
+ const aggregates:string[]=[];
+ page.on('request',request=>{if(/\/v1\/(agregados|snapshots|consolidado)/.test(request.url())) aggregates.push(request.url());});
+ await login(page,'/dashboard');
+ await expect(page.getByRole('heading',{name:'Dashboard da rede'})).toBeVisible();
+ await expect(page.getByLabel('Competência')).toBeVisible();
+ expect(aggregates).toEqual([]);
+ await page.getByRole('button',{name:'Sair',exact:true}).click();
+ await expect(page).toHaveURL(/\/entrar$/);
+ await expect(page.getByRole('heading',{name:'Dashboard da rede'})).toHaveCount(0);
 });

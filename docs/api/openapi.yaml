@@ -351,6 +351,15 @@ paths:
           - type: string
           - type: 'null'
           title: Idempotency-Key
+      - name: somente_criar
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: Recusa sobrescrita com HTTP 409
+          default: false
+          title: Somente Criar
+        description: Recusa sobrescrita com HTTP 409
       requestBody:
         required: true
         content:
@@ -374,6 +383,8 @@ paths:
           description: Token ausente, inválido ou expirado
         '403':
           description: Usuário sem acesso ao tenant solicitado
+        '409':
+          description: Consumo já existe
   /v1/consumos/{consumo_id}:
     get:
       tags:
@@ -697,6 +708,17 @@ paths:
           - type: string
           - type: 'null'
           title: Cursor
+      - name: unidade_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            minLength: 1
+          - type: 'null'
+          description: ID exato no snapshot
+          title: Unidade Id
+        description: ID exato no snapshot
       responses:
         '200':
           description: Successful Response
@@ -719,10 +741,10 @@ paths:
       tags:
       - agregados
       summary: Ranking e desvio contra a mediana (CA-06)
-      description: 'Elegivel: unidade ativa com pelo menos uma fonte lancada. Alerta
-        so quando o desvio absoluto passa de 50%, com no minimo 3 elegiveis e mediana
-        positiva; exatamente +/-50% nao alerta. Fora disso, `disponivel: false` com
-        o motivo.'
+      description: 'Elegivel: unidade ativa com coleta e sem fonte esperada faltante.
+        Alerta so quando o desvio absoluto passa de 50%, com no minimo 3 elegiveis
+        e mediana positiva; exatamente +/-50% nao alerta. Fora disso, `disponivel:
+        false` com o motivo.'
       operationId: obter_comparacao_v1_snapshots__snapshot_id__comparacao_get
       security:
       - HTTPBearer: []
@@ -1239,9 +1261,25 @@ components:
           type: boolean
           title: Unidade Ativa
         posicao:
-          type: integer
+          anyOf:
+          - type: integer
+          - type: 'null'
           title: Posicao
-          description: Posicao no ranking, 1 = maior emissao
+          description: Posicao no ranking; nulo sem coleta
+        fontes_esperadas:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Fontes Esperadas
+        fontes_faltantes:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Fontes Faltantes
       type: object
       required:
       - unidade_id
@@ -1403,6 +1441,18 @@ components:
             $ref: '#/components/schemas/TotalEscopoSaida'
           type: array
           title: Por Escopo
+        unidades_pendentes:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Unidades Pendentes
+        regioes_disponiveis:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          title: Regioes Disponiveis
       type: object
       required:
       - id

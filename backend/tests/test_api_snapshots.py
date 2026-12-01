@@ -465,3 +465,57 @@ def test_empresa_b_gera_o_proprio_snapshot_sem_ver_a_a(
 
     assert snap_b["total_kg_co2e"] == "42.600"
     assert snap_b["unidades_no_total"] == 1
+
+def test_filtra_unidade_fora_da_primeira_pagina(como_funcionario, rede):
+    snapshot = como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"}).json()
+    path = f"/v1/snapshots/{snapshot['snapshot']['id']}/unidades"
+    primeira = como_funcionario.get(path, params={"limite": 1}).json()["itens"][0]
+    unidade_id = next(uid for uid in rede.values() if uid != primeira["unidade_id"])
+    filtrada = como_funcionario.get(path, params={"unidade_id": unidade_id, "limite": 1}).json()
+    assert [item["unidade_id"] for item in filtrada["itens"]] == [unidade_id]
+    assert filtrada["proximo_cursor"] is None
+
+
+def test_completude_congela_fontes_e_distingue_zero_de_ausencia(como_funcionario):
+    com_zero = _criar_unidade(como_funcionario, "Loja Zero")
+    sem_coleta = _criar_unidade(como_funcionario, "Loja Ausente", "SP")
+    for unidade_id in (com_zero, sem_coleta):
+        assert como_funcionario.patch(
+            f"/v1/unidades/{unidade_id}", json={"fontes_esperadas": ["eletricidade", "diesel"]}
+        ).status_code == 200
+    _lancar(como_funcionario, com_zero, "2026-01", "0")
+    snapshot = como_funcionario.post(
+        "/v1/snapshots", json={"competencia": "2026-01"}
+    ).json()["snapshot"]
+    base = f"/v1/snapshots/{snapshot['id']}"
+    assert snapshot["unidades_pendentes"] == 2
+    assert snapshot["regioes_disponiveis"] == ["DF", "SP"]
+    itens = como_funcionario.get(base + "/unidades").json()["itens"]
+    rows = {row["unidade_id"]: row for row in itens}
+    assert rows[com_zero]["fontes_lancadas"] == 1
+    assert rows[com_zero]["fontes_faltantes"] == ["diesel"]
+    assert rows[sem_coleta]["fontes_lancadas"] == 0
+    assert rows[sem_coleta]["posicao"] is None
+    assert rows[sem_coleta]["fontes_faltantes"] == ["diesel", "eletricidade"]
+    assert como_funcionario.get(base + "/comparacao").json()["elegiveis"] == 0
+    assert como_funcionario.patch(
+        f"/v1/unidades/{com_zero}", json={"fontes_esperadas": ["eletricidade"]}
+    ).status_code == 200
+    novo = como_funcionario.post("/v1/snapshots", json={"competencia": "2026-01"})
+    assert novo.status_code == 201
+    assert novo.json()["snapshot"]["unidades_pendentes"] == 1
+    assert como_funcionario.get(base).json()["unidades_pendentes"] == 2
+
+
+def test_novo_lancamento_nao_sobrescreve_consumo(como_funcionario):
+    uid = _criar_unidade(como_funcionario, "Loja Historico")
+    original = _lancar(como_funcionario, uid, "2026-01", "100")
+    conflito = como_funcionario.put(
+        "/v1/consumos?somente_criar=true",
+        json={
+            "unidade_id": uid, "competencia": "2026-01", "fonte_id": "eletricidade",
+            "quantidade": "200", "unidade_medida": "kWh",
+        },
+    )
+    assert conflito.status_code == 409
+    assert como_funcionario.get(f"/v1/consumos/{original['id']}").json() == original

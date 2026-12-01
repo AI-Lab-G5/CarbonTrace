@@ -343,7 +343,9 @@ class LinhaUnidade(BaseModel):
     emissao_kg_co2e: Decimal
     fontes_lancadas: int
     unidade_ativa: bool
-    posicao: int = Field(description="Posicao no ranking, 1 = maior emissao")
+    posicao: int | None = Field(description="Posicao no ranking; nulo sem coleta")
+    fontes_esperadas: list[str] | None = None
+    fontes_faltantes: list[str] | None = None
 
 
 class SnapshotResumo(BaseModel):
@@ -374,6 +376,8 @@ class Snapshot(SnapshotResumo):
 
     por_regiao: list[TotalRegiaoSaida]
     por_escopo: list[TotalEscopoSaida]
+    unidades_pendentes: int | None = None
+    regioes_disponiveis: list[str] | None = None
 
 
 class GeracaoSnapshot(BaseModel):

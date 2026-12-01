@@ -5,6 +5,7 @@ fator versionado da competencia.
 """
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from google.api_core.exceptions import Conflict
 
 from app.auth import Identidade, funcionario_atual
 from app.db import colecao_do_tenant
@@ -128,11 +129,14 @@ def obter(
     return consumo_de_documento(doc.id, doc.to_dict())
 
 
-@router.put("", response_model=Consumo)
+@router.put(
+    "", response_model=Consumo, responses={409: {"description": "Consumo já existe"}}
+)
 def registrar(
     entrada: ConsumoEntrada,
     identidade: Identidade = Depends(funcionario_atual),
     idempotency_key: str | None = Header(default=None, alias=CABECALHO),
+    somente_criar: bool = Query(default=False, description="Recusa sobrescrita com HTTP 409"),
 ) -> Consumo:
     """Grava ou atualiza um lancamento, ja calculado.
 
@@ -176,13 +180,21 @@ def registrar(
     # inteiro, entao sem isto a primeira correcao apagaria a autoria
     # original e o lancamento passaria a parecer criado por quem
     # corrigiu -- exatamente o que o CA-01 quer evitar.
-    anterior = ref.get()
+    anterior = None if somente_criar else ref.get()
     dados = marcar_atualizacao(
         documento_de_consumo(entrada, resultado),
         identidade.uid,
-        anterior.to_dict() if anterior.exists else None,
+        anterior.to_dict() if anterior and anterior.exists else None,
     )
-    ref.set(dados)
+    if somente_criar:
+        try:
+            ref.create(dados)
+        except Conflict as erro:
+            raise HTTPException(
+                status_code=409, detail="Este consumo já existe. Consulte o resultado salvo."
+            ) from erro
+    else:
+        ref.set(dados)
 
     gravado = consumo_de_documento(doc_id, dados)
 
