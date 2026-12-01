@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import { useJornadasContext } from '@/hooks/useJornadasContext';
 import { LoadingCards } from '@/components/LoadingCards';
 import { ActionDialog } from '@/components/ActionDialog';
+import { StatusIcon } from '@/components/StatusIcon';
 import { FormFeedback } from '@/components/FormFeedback';
 
 export function UnidadesPage() {
@@ -26,7 +27,7 @@ export function UnidadesPage() {
         {j.units.map(u => <li key={u.id} className={`unit-card ${j.createdId === u.id ? 'just-created' : ''}`}>
           <span className="unit-symbol" aria-hidden="true">⌂</span>
           <h3 id={`unit-heading-${u.id}`} tabIndex={-1}>{u.nome}</h3><p>{u.cidade} / {u.uf}{u.codigo ? ` · ${u.codigo}` : ''}</p>
-          {u.ativa === false && <p><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg> Unidade desativada</p>}
+          {u.ativa === false && <p><StatusIcon kind="inactive"/>Unidade desativada</p>}
           {j.createdId === u.id && <span className="new-label">Recém-cadastrada</span>}
           <div className="unit-actions"><button className="text-link" disabled={j.busy} onClick={() => void j.consultUnit(u.id)}>{j.operation === `unit-${u.id}` ? 'Consultando…' : 'Consultar loja'}</button>
           <button className="text-link" disabled={j.busy} onClick={() => startEditing(u)}>Editar unidade</button>

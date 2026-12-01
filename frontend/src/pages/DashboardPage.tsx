@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigationType, useSearchParams } from 'react-router';
 import type { User } from 'firebase/auth';
 import { ApiError, request } from '@/api';
+import { StatusIcon } from '@/components/StatusIcon';
 import { FormFeedback } from '@/components/FormFeedback';
 import { SnapshotExports } from '@/components/dashboard/SnapshotExports';
 import { DashboardFilters, DashboardPanel, type Selection } from '@/components/dashboard/DashboardPanel';
@@ -152,7 +153,7 @@ function DashboardMonth({ month, read, user, expired, selection, onSnapshot, onF
       <button className="btn ghost" type="button" disabled={generating} onClick={() => void generate()}>
         {generating ? 'Gerando snapshot…' : 'Gerar/Atualizar snapshot'}
       </button>
-      {generationMessage && <p role="status">{generationMessage}</p>}
+      {generationMessage && <p role="status"><StatusIcon kind="success"/>{generationMessage}</p>}
       <FormFeedback message={generationError}/>
     </section>
     <SnapshotResult key={JSON.stringify([selection.snapshot, generation])} selection={selection} read={read} onFilter={onFilter} user={user} expired={expired}/>
@@ -173,7 +174,7 @@ function SnapshotPicker({ month, read, cursor, snapshot, onSelect, onPage, pageS
       {snapshot && !options.some(item => item.id === snapshot) && <option value={snapshot}>{snapshot}</option>}
       {options.map(item => <option key={item.id} value={item.id}>Versão {item.versao} · {item.id}</option>)}
     </select></label>
-    {result.phase === 'loading' && <p role="status">Carregando versões salvas…</p>}
+    {result.phase === 'loading' && <p role="status"><span className="spinner small-spinner" aria-hidden="true"/> Carregando versões salvas…</p>}
     {result.phase === 'error' && <FormFeedback message={result.message} retry={retry}/>}
     <div className="auth-actions">
       {cursor && <button className="btn ghost" onClick={() => onPage('')}>Primeira página de snapshots</button>}
@@ -192,9 +193,10 @@ function SnapshotResult({ selection, read, onFilter, user, expired }: {
   const { result, retry } = useDashboardQuery<Snapshot>(path, read, !snapshotId);
   if (result.phase === 'error') return <section className="card"><FormFeedback message={result.message} retry={retry}/></section>;
   if (result.phase === 'loading') return <section className="card"><DashboardPanel state={{ kind: 'loading' }} retry={retry}/></section>;
-  if (!result.data) return <section className="card"><p role="status">Nenhum snapshot gerado para esta competência. Use “Gerar/Atualizar snapshot” para criar o consolidado.</p></section>;
+  if (!result.data) return <section className="card"><p role="status"><StatusIcon/>Nenhum snapshot gerado para esta competência. Use “Gerar/Atualizar snapshot” para criar o consolidado.</p></section>;
   const snapshot = result.data;
-  return <section className="card">
+  return <section className="card" aria-labelledby="snapshot-result-heading">
+    <h2 id="snapshot-result-heading">Resumo do snapshot</h2>
     <label>Região<select value={region} onChange={event => onFilter('regiao', event.target.value)}>
       <option value="">Todas as regiões</option>
       {(snapshot.regioes_disponiveis ?? snapshot.por_regiao.map(item => item.regiao)).map(value => <option key={value} value={value}>{regionName(value)}</option>)}
@@ -262,9 +264,9 @@ function UnitsPage({ base, region, read, comparison, cursor, onPage, unit, onSel
   const next = result.phase === 'ready' ? result.data?.proximo_cursor : null;
   return <section className="dashboard-group">
     <h3>Ranking e pendências por unidade</h3>
-    {result.phase === 'loading' && <p role="status">Carregando unidades do snapshot…</p>}
+    {result.phase === 'loading' && <p role="status"><span className="spinner small-spinner" aria-hidden="true"/> Carregando unidades do snapshot…</p>}
     {result.phase === 'error' && <FormFeedback message={result.message} retry={retry}/>}
-    {result.phase === 'ready' && !rows.length && <p role="status">Nenhuma unidade encontrada para este recorte.</p>}
+    {result.phase === 'ready' && !rows.length && <p role="status"><StatusIcon/>Nenhuma unidade encontrada para este recorte.</p>}
     <ul className="dashboard-ranking snapshot-units">
       {rows.map(row => {
         const item = comparisons.get(row.unidade_id);
@@ -273,16 +275,16 @@ function UnitsPage({ base, region, read, comparison, cursor, onPage, unit, onSel
         return <li key={row.unidade_id}>
           <strong>{row.posicao == null ? row.unidade_nome : `${row.posicao}º · ${row.unidade_nome}`}</strong>
           {!unit && <button className="text-link" type="button" onClick={() => onSelect(row.unidade_id)}
-            aria-label={`Filtrar unidade ${row.unidade_nome}`}>Filtrar esta unidade</button>}
+            aria-label={`Filtrar unidade ${row.unidade_nome}`}>Filtrar unidade</button>}
           <span>{regionName(row.regiao)} · {row.unidade_ativa ? 'Ativa' : 'Desativada'}</span>
           <span>{missing ? 'Coleta ausente' : `${formatDecimal(row.emissao_kg_co2e, 3)} kgCO₂e`}</span>
-          {pending.length > 0 && <p>⚠ {row.parcial ? 'Coleta parcial · ' : ''}Fontes faltantes: {pending.map(sourceName).join(', ')}</p>}
-          {row.fontes_faltantes == null && <p>ⓘ Completude indisponível nesta versão</p>}
-          {row.fontes_esperadas?.length === 0 && <p>ⓘ Nenhuma fonte esperada configurada neste snapshot</p>}
-          {row.regiao === '--' && <p>⚠ Pendência cadastral</p>}
+          {pending.length > 0 && <p><StatusIcon kind="warning"/>{row.parcial ? 'Coleta parcial · ' : ''}Fontes faltantes: {pending.map(sourceName).join(', ')}</p>}
+          {row.fontes_faltantes == null && <p><StatusIcon/>Completude indisponível nesta versão</p>}
+          {row.fontes_esperadas?.length === 0 && <p><StatusIcon/>Nenhuma fonte esperada configurada neste snapshot</p>}
+          {row.regiao === '--' && <p><StatusIcon kind="warning"/>Pendência cadastral</p>}
           {item && comparison?.disponivel
-            ? <p>{item.alerta ? '⚠ Atenção' : '✓ Sem alerta'} · Desvio: {item.desvio_percentual.replace('.', ',')}%</p>
-            : <p>ⓘ Comparação indisponível para a unidade</p>}
+            ? <p><StatusIcon kind={item.alerta ? 'warning' : 'success'}/>{item.alerta ? 'Atenção' : 'Sem alerta'} · Desvio: {item.desvio_percentual.replace('.', ',')}%</p>
+            : <p><StatusIcon/>Comparação indisponível para a unidade</p>}
         </li>;
       })}
     </ul>

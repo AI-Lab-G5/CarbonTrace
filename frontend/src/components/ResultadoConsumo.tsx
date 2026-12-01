@@ -1,6 +1,7 @@
 import { useJornadasContext } from '@/hooks/useJornadasContext';
 import { formatDecimal } from '@/utils/decimal';
 import { periodName, sourceName } from '@/utils/presentation';
+import { StatusIcon } from '@/components/StatusIcon';
 import { FormFeedback } from '@/components/FormFeedback';
 import { ActionDialog } from '@/components/ActionDialog';
 import type { Revisao } from '@/types/api';
@@ -81,7 +82,7 @@ export function ResultadoConsumo() {
   }
   return <section ref={panel} tabIndex={-1} key={result.id} className="card result-card route-enter" aria-label="Resultado salvo">
     <h2>Resultado salvo</h2>
-    <p>Revisão {result.revisao_atual ?? 1}{result.status === 'cancelado' && <> · <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg> Lançamento cancelado</>}</p>
+    <p>Revisão {result.revisao_atual ?? 1}{result.status === 'cancelado' && <> · <StatusIcon kind="inactive"/>Lançamento cancelado</>}</p>
     <p className="result-context">{j.units.find(u => u.id === result.unidade_id)?.nome || result.unidade_id} / {periodName(result.competencia)} / {sourceName(result.fonte_id)}</p>
     <p className="emission-total">{formatDecimal(result.emissao_kg_co2e, 3)} <span>kgCO₂e</span></p>
     <p className="nota">CO₂e reúne o impacto dos gases de efeito estufa em uma mesma medida: dióxido de carbono equivalente.</p>
@@ -91,7 +92,7 @@ export function ResultadoConsumo() {
       <div><dt>02 · Conversão registrada</dt><dd>{formatDecimal(result.quantidade_convertida)} {result.unidade_base}</dd></div>
       <div><dt>03 · Fator aplicado</dt><dd>{formatDecimal(result.fator_valor)} kgCO₂e/{result.unidade_base}</dd></div>
     </dl>
-    {j.factorLoading && <p role="status" className="nota">Carregando referência do fator…</p>}
+    {j.factorLoading && <p role="status" className="nota"><span className="spinner small-spinner" aria-hidden="true"/> Carregando referência do fator…</p>}
     <FormFeedback message={j.factorError} retry={j.retryFactor} retryLabel="Carregar referência novamente" disabled={j.factorLoading}/>
     <details className="factor-details"><summary>Rastreabilidade do cálculo · {result.fator_versao}</summary><dl>
       <dt>Fator / versão</dt><dd>{formatDecimal(result.fator_valor)} kgCO₂e/{result.unidade_base} · {result.fator_versao}</dd>

@@ -3,6 +3,7 @@ import { useJornadasContext } from '@/hooks/useJornadasContext';
 import { LoadingCards } from '@/components/LoadingCards';
 import { formatDecimal } from '@/utils/decimal';
 import { ResultadoConsumo } from '@/components/ResultadoConsumo';
+import { StatusIcon } from '@/components/StatusIcon';
 import { FormFeedback } from '@/components/FormFeedback';
 import { periodName, sourceName } from '@/utils/presentation';
 
@@ -19,7 +20,7 @@ export function ConsumosPage() {
       <p className="section-description">Escolha a loja e a competência. As fontes disponíveis seguem o catálogo daquele mês.</p>
       <FormFeedback message={j.unitsError} retry={j.retryUnits} retryLabel="Carregar lojas novamente"/>
       {!j.unitsLoading && !j.unitsError && !j.units.length && <p className="empty-hint">Cadastre uma unidade para registrar consumos. <Link to="/unidades">Ir para Unidades →</Link></p>}
-      {j.draftRestored && <p role="status" className="draft-note">Rascunho recuperado nesta aba. Confira os dados antes de salvar.</p>}
+      {j.draftRestored && <p role="status" className="draft-note"><StatusIcon/>Rascunho recuperado nesta aba. Confira os dados antes de salvar.</p>}
       <form onSubmit={event => { event.preventDefault(); void j.saveConsumption(); }}>
         <fieldset disabled={j.busy || j.unitsLoading || Boolean(j.unitsError)} className="journey-fields">
           <div className="grid context-fields">
@@ -35,7 +36,7 @@ export function ConsumosPage() {
           {j.catalogLoading && <p role="status"><span className="spinner small-spinner" aria-hidden="true"/> Carregando fontes…</p>}
           <FormFeedback message={j.catalogError} retry={j.retryCatalog} retryLabel="Tentar carregar fontes novamente"/>
           {j.period && !j.catalogLoading && !j.catalogError && !j.sources.length && <p>Nenhuma fonte disponível para esta competência.</p>}
-          {j.selectedStore?.ativa === false && <p role="status">Unidade desativada. O histórico continua disponível para consulta.</p>}
+          {j.selectedStore?.ativa === false && <p role="status"><StatusIcon kind="inactive"/>Unidade desativada. O histórico continua disponível para consulta.</p>}
           <FormFeedback key={j.attempt} message={j.consumptionError} focus/>
           <div className="form-footer"><span className="nota">Eletricidade · Diesel · Gasolina · GLP</span><button className="btn" disabled={j.busy || !contextReady || j.selectedStore?.ativa === false || j.catalogLoading || Boolean(j.catalogError) || !j.sources.length}>{j.operation === 'consumption' ? 'Salvando consumo…' : 'Salvar consumo'}</button></div>
           {(j.unit || j.period || j.quantity) && <button type="button" className="text-link draft-clear" disabled={j.busy} onClick={j.clearConsumptionDraft}>Limpar preenchimento</button>}

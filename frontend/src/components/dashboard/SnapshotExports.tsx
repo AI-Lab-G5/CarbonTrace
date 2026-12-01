@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { API_BASE_URL, API_READ_TIMEOUT } from '@/apiConfig';
+import { StatusIcon } from '@/components/StatusIcon';
 import { FormFeedback } from '@/components/FormFeedback';
 
 type Format = 'csv' | 'pdf';
@@ -63,7 +64,7 @@ export function SnapshotExports({ id, user, expired }: { id: string; user: User;
     </div>
     <div role="status">
       {working && <p><span className="spinner small-spinner" aria-hidden="true"/> Preparando {working.toUpperCase()}…</p>}
-      {downloaded && <p>Download de {downloaded.toUpperCase()} iniciado.</p>}
+      {downloaded && <p><StatusIcon kind="success"/>Download de {downloaded.toUpperCase()} iniciado.</p>}
     </div>
     <FormFeedback message={failed ? `Não foi possível exportar ${failed.toUpperCase()}. Tente novamente.` : ''}
       retry={failed ? () => void download(failed) : undefined}/>
