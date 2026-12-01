@@ -105,7 +105,7 @@ def test_lancamento_repetido_nao_duplica(como_funcionario, unidade):
 
     Ate o CP3 isso era garantido sobrescrevendo (ADR-006). A partir do
     CP4 o segundo envio da 409 e o primeiro fica intacto; o reenvio de
-    rede legitimo e tratado pela Idempotency-Key (ADR-011).
+    rede legitimo e tratado pela Idempotency-Key (ADR-014).
     """
     pedido = {
         "unidade_id": unidade,

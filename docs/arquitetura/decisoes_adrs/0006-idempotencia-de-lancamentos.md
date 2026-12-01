@@ -2,7 +2,7 @@
 
 **Registro original:** Aceito · **Data:** 2026-10-17 · **Autor:** Backend
 
-> **Substituído em 30/11/2026** pelo [ADR-011](0011-idempotencia-por-cabecalho.md) (reenvio de rede por `Idempotency-Key`) e pelo [ADR-012](0012-revisoes-de-lancamento.md) (duplicado dá 409; mudança é revisão). A sobrescrita descrita abaixo não existe mais a partir do CP4: o `PUT /v1/consumos` foi removido. Mantido como registro histórico.
+> **Substituído em 30/11/2026** pelo [ADR-014](0014-idempotencia-por-cabecalho.md) (reenvio de rede por `Idempotency-Key`) e pelo [ADR-012](0012-revisoes-de-lancamento.md) (duplicado dá 409; mudança é revisão). A sobrescrita descrita abaixo não existe mais a partir do CP4: o `PUT /v1/consumos` foi removido. Mantido como registro histórico.
 
 **Revisão de escopo em 25/10/2026:** este ADR descreve a base anterior; a aplicação ao alvo vigente é qualificada abaixo e no [planejamento do CP2](../../planejamento-checkpoint-2.md). As decisões de produto são mantidas em [ADR-008 de documentacao](https://github.com/AI-Lab-G5/documentacao/blob/main/docs/adr/ADR-008-recorte-crud.md). Atualizar texto não equivale a implementar.
 

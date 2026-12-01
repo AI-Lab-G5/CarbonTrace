@@ -3,7 +3,7 @@
 **Status:** Aceito · **Data:** 2026-11-30 · **Autor:** Backend
 
 Decisão tomada para o CA-03 da issue #48 (Checkpoint 4). Junto com o
-[ADR-011](0011-idempotencia-por-cabecalho.md), **substitui o
+[ADR-014](0014-idempotencia-por-cabecalho.md), **substitui o
 [ADR-006](0006-idempotencia-de-lancamentos.md)**.
 
 ## Contexto

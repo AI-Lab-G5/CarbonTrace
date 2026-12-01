@@ -1,6 +1,10 @@
-# ADR-011 — Idempotência por `Idempotency-Key`, janela de 24 horas
+# ADR-014 — Idempotência por `Idempotency-Key`, janela de 24 horas
 
 **Status:** Aceito · **Data:** 2026-11-30 · **Autor:** Backend
+
+> Numerado originalmente como ADR-011, que colidia com o
+> [ADR-011 do Plano Custo Zero](0011-plano-custo-zero-e-render.md) (#34),
+> registrado antes. Renumerado em 01/12/2026; o conteúdo não mudou.
 
 Decisão tomada para o CA-02 da issue #48 (Checkpoint 4). Junto com o
 [ADR-012](0012-revisoes-de-lancamento.md), **substitui o

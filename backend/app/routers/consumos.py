@@ -63,7 +63,7 @@ def _chave_natural(entrada: ConsumoEntrada) -> str:
 
     Ate o CP3 este mesmo id servia para sobrescrever no reenvio (ADR-006).
     Isso acabou: reenvio de rede agora e tratado pela Idempotency-Key
-    (ADR-011), e mudar um valor existente e trabalho da correcao.
+    (ADR-014), e mudar um valor existente e trabalho da correcao.
     """
     return f"{entrada.unidade_id}_{entrada.competencia}_{entrada.fonte_id}"
 
