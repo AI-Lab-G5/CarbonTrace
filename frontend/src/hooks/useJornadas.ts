@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { request } from '@/api';
+import { ApiError, request } from '@/api';
 import { FONTES_APROVADAS, type Consumo, type Fator, type Pagina, type Unidade, type Versao } from '@/types/api';
 import { decimalInput } from '@/utils/decimal';
 import { fieldErrors, FormValidationError, type FieldErrors } from '@/utils/validation';
@@ -35,6 +35,7 @@ export function useJornadas(user: User, expired: () => void) {
   const [error, setError] = useState('');
   const [unitsError, setUnitsError] = useState('');
   const [recordsError, setRecordsError] = useState('');
+  const [deactivationError, setDeactivationError] = useState('');
   const [unitFormError, setUnitFormError] = useState('');
   const [consumptionError, setConsumptionError] = useState('');
   const [invalidFields, setInvalidFields] = useState<FieldErrors>({});
@@ -178,16 +179,24 @@ export function useJornadas(user: User, expired: () => void) {
       if (editing) {
         const updated = await api<Unidade>(`/v1/unidades/${encodeURIComponent(editing.id)}`, {
           method: 'PATCH',
-          body: JSON.stringify({ ...input, ativa: data.has('ativa') }),
+          body: JSON.stringify({ ...input, ...(editing.ativa === false && data.has('ativa') ? { ativa: true } : {}) }),
         });
         setUnits(current => current.map(item => item.id === updated.id ? updated : item));
         setSelectedUnit(current => current?.id === updated.id ? updated : current);
         setMessage('Unidade atualizada.');
       } else {
-        const created = await api<Unidade>('/v1/unidades', {
-          method: 'POST',
-          body: JSON.stringify({ codigo, ...input }),
-        });
+        let created: Unidade;
+        try {
+          created = await api<Unidade>('/v1/unidades', {
+            method: 'POST',
+            body: JSON.stringify({ codigo, ...input }),
+          });
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 409) {
+            throw new FormValidationError({ codigo: 'Já existe uma unidade com esse código. Informe outro código.' });
+          }
+          throw error;
+        }
         setUnits(current => [...current, created]);
         setCreatedId(created.id);
         setMessage('Unidade cadastrada.');
@@ -195,6 +204,23 @@ export function useJornadas(user: User, expired: () => void) {
         writeDraft(user.uid, 'unit', {});
       }
     }, 'unit');
+  }
+  function deactivateUnit(target: Unidade, onSuccess: () => void) {
+    setDeactivationError('');
+    return action(async () => {
+      try {
+        const updated = await api<Unidade>(`/v1/unidades/${encodeURIComponent(target.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ ativa: false }),
+        });
+        setUnits(current => current.map(item => item.id === updated.id ? updated : item));
+        setSelectedUnit(current => current?.id === updated.id ? updated : current);
+        setMessage('Unidade desativada.');
+        onSuccess();
+      } catch (error) {
+        setDeactivationError(error instanceof Error ? error.message : 'Não foi possível desativar a unidade. Tente novamente.');
+      }
+    }, 'deactivate-unit');
   }
   function beginUnitForm() {
     setUnitFormError('');
@@ -256,5 +282,5 @@ export function useJornadas(user: User, expired: () => void) {
     records, result, factor, selectedUnit, createdId, savedId, message, error, busy, operation,
     unitsError, recordsError, unitFormError, consumptionError, invalidFields, clearFieldError, factorError, factorLoading, unitDraft, updateUnitDraft, draftRestored, clearConsumptionDraft, attempt,
     recordCursor, loading, unitsLoading, catalogLoading, catalogError, selectUnit, selectPeriod, selectSource,
-    retry, retryUnits, retryRecords, retryCatalog, retryFactor: () => { if (result) void loadFactor(result.fator_versao, result.fonte_id); }, saveUnit, beginUnitForm, selectedStore, saveConsumption, moreUnits, moreRecords, consultUnit, consultRecord, checkOriginal };
+    deactivationError, clearDeactivationError: () => setDeactivationError(''), deactivateUnit, retry, retryUnits, retryRecords, retryCatalog, retryFactor: () => { if (result) void loadFactor(result.fator_versao, result.fonte_id); }, saveUnit, beginUnitForm, selectedStore, saveConsumption, moreUnits, moreRecords, consultUnit, consultRecord, checkOriginal };
 }

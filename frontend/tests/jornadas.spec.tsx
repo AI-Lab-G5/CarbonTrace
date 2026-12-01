@@ -2,11 +2,11 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { User } from 'firebase/auth';
 import { Jornadas } from '../src/components/Jornadas';
-import { request } from '../src/api';
+import { ApiError, request } from '../src/api';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { UnidadesPage } from '../src/pages/UnidadesPage';
 import { ConsumosPage } from '../src/pages/ConsumosPage';
-vi.mock('../src/api', () => ({ request: vi.fn() }));
+vi.mock('../src/api', async importOriginal => ({ ...await importOriginal<typeof import('../src/api')>(), request: vi.fn() }));
 const api = vi.mocked(request);
 const user = { uid: 'a', getIdToken: vi.fn().mockResolvedValue('token') } as unknown as User;
 const empty = { itens: [], proximo_cursor: null };
@@ -213,7 +213,7 @@ test('armazenamento bloqueado não impede preencher e salvar', async () => {
  } finally { storage.mockRestore(); }
 });
 
-test('edita fontes e desativa sem enviar o código imutável', async () => {
+test('edita fontes e pede confirmação antes de desativar a unidade', async () => {
  const original = { ...unitFixture, codigo: 'centro', ativa: true, fontes_esperadas: ['eletricidade'] };
  api.mockImplementation(async (path, _token, options) => {
   if (options?.method === 'PATCH') return { ...original, ...JSON.parse(String(options.body)) };
@@ -223,21 +223,29 @@ test('edita fontes e desativa sem enviar o código imutável', async () => {
  fireEvent.click(await screen.findByRole('button', { name: 'Editar unidade' }));
  expect(screen.getByRole('checkbox', { name: 'Eletricidade' })).toBeChecked();
  fireEvent.click(screen.getByRole('checkbox', { name: 'Diesel' }));
- fireEvent.click(screen.getByRole('checkbox', { name: 'Unidade ativa' }));
  fireEvent.click(screen.getByRole('button', { name: 'Salvar alterações' }));
- expect(await screen.findByText('Unidade desativada')).toBeVisible();
+ expect(await screen.findByText(/Unidade atualizada/)).toBeVisible();
  const update = api.mock.calls.find(call => call[2]?.method === 'PATCH');
  expect(update?.[0]).toBe('/v1/unidades/u');
  expect(JSON.parse(String(update?.[2]?.body))).toEqual({
-  nome: 'Loja Centro', cidade: 'Brasília', uf: 'DF', ativa: false,
+  nome: 'Loja Centro', cidade: 'Brasília', uf: 'DF',
   fontes_esperadas: ['eletricidade', 'diesel'],
  });
+ const trigger = screen.getByRole('button', { name: 'Desativar unidade' });
+ trigger.focus();
+ fireEvent.click(trigger);
+ expect(await screen.findByRole('dialog', { name: 'Desativar Loja Centro?' })).toBeVisible();
+ expect(screen.getByRole('button', { name: 'Voltar', exact: true })).toHaveFocus();
+ expect(api.mock.calls.filter(call => call[2]?.method === 'PATCH')).toHaveLength(1);
+ fireEvent.click(screen.getByRole('button', { name: 'Confirmar desativação' }));
+ expect(await screen.findByText('Unidade desativada')).toBeVisible();
+ expect(api).toHaveBeenCalledWith('/v1/unidades/u', 'token', { method: 'PATCH', body: '{"ativa":false}' });
  expect(screen.queryByRole('button', { name: /Registrar consumo/ })).not.toBeInTheDocument();
 });
 
 test('conflito 409 no código mantém o formulário preenchido', async () => {
  api.mockImplementation(async (_path, _token, options) => {
-  if (options?.method === 'POST') throw Object.assign(new Error('Código já cadastrado nesta empresa.'), { status: 409 });
+  if (options?.method === 'POST') throw new ApiError(409, 'Código já cadastrado nesta empresa.');
   return empty;
  });
  renderJornadas();
@@ -246,7 +254,18 @@ test('conflito 409 no código mantém o formulário preenchido', async () => {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
  }
  fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
- expect(await screen.findByRole('alert')).toHaveTextContent('Código já cadastrado');
+ expect(await screen.findByRole('alert')).toHaveTextContent('Informe outro código');
  expect(screen.getByLabelText('Código da unidade')).toHaveValue('centro');
  expect(screen.getByLabelText('Nome')).toHaveValue('Loja Centro');
+});
+
+test('unidade desativada permite consultar histórico sem liberar a coleta', async () => {
+ api.mockImplementation(async path => path.startsWith('/v1/unidades') ? { ...empty, itens: [{ ...unitFixture, ativa: false }] } : path.startsWith('/v1/fontes') ? [factorFixture] : empty);
+ renderJornadas('/consumos');
+ await screen.findByRole('option', { name: 'Loja Centro (desativada)' });
+ fireEvent.change(screen.getByLabelText('Loja'), { target: { value: unitFixture.id } });
+ fireEvent.change(screen.getByLabelText('Competência'), { target: { value: '2025-10' } });
+ expect(await screen.findByText(/O histórico continua disponível/)).toBeVisible();
+ expect(screen.queryByLabelText('Quantidade')).not.toBeInTheDocument();
+ expect(screen.getByRole('button', { name: 'Salvar consumo' })).toBeDisabled();
 });
