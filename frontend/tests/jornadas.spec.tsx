@@ -64,13 +64,20 @@ test('mudar competência preserva páginas de lojas carregadas', async () => {
 
 const unitFixture = { id: 'u', nome: 'Loja Centro', cidade: 'Brasília', uf: 'DF' };
 const factorFixture = { fonte_id: 'eletricidade', nome: 'Eletricidade', unidades_aceitas: ['kWh', 'MWh'], unidade_base: 'kWh', kg_co2e_por_unidade: '0.0385', teto_mensal: '999999', fonte_referencia: 'Referência original', status: 'preliminar' };
-const recordFixture = { id: 'c', unidade_id: 'u', competencia: '2025-10', fonte_id: 'eletricidade', quantidade_informada: '1.5', unidade_informada: 'MWh', quantidade_convertida: '1500', unidade_base: 'kWh', fator_versao: 'v1', fator_valor: '0.0385', emissao_kg_co2e: '57.750', escopo: '2' };
+const recordFixture = { id: 'c', unidade_id: 'u', competencia: '2025-10', fonte_id: 'eletricidade', quantidade_informada: '1.5', unidade_informada: 'MWh', quantidade_convertida: '1500', unidade_base: 'kWh', fator_versao: 'v1', fator_valor: '0.0385', emissao_kg_co2e: '57.750', escopo: '2', revisao_atual: 1, status: 'ativo', criado_por_uid: 'autor-1', criado_em: '2026-01-01T09:00:00Z' };
 function mockJourney(duplicate = false) {
  api.mockImplementation(async (path, _token, options) => {
   if (path.startsWith('/v1/unidades')) return { itens: [unitFixture], proximo_cursor: null };
   if (path.startsWith('/v1/fontes/versoes')) return { versao: 'v1', fatores: [factorFixture] };
   if (path.startsWith('/v1/fontes?')) return [factorFixture];
-  if ((options?.method === 'POST' && path === '/v1/consumos') || path.startsWith('/v1/consumos/c')) return recordFixture;
+  if (path === '/v1/consumos' && options?.method === 'POST') {
+   if (duplicate) throw new ApiError(409, 'Já existe');
+   return recordFixture;
+  }
+  if (path.includes('/revisoes?')) return { ...empty, itens: [{
+   ...recordFixture, revisao: 1, tipo: 'criacao', registrado_por_uid: 'autor-1', registrado_em: recordFixture.criado_em,
+  }] };
+  if (path.startsWith('/v1/consumos/c')) return recordFixture;
   return { itens: duplicate ? [recordFixture] : [], proximo_cursor: null };
  });
 }
@@ -108,14 +115,17 @@ test('salva decimal pela API, consulta fator versionado e reproduz cálculo orig
  fireEvent.click(screen.getByRole('button', { name: 'Conferir cálculo original' }));
  expect(await screen.findByText(/Reprodução concluída/)).toBeVisible();
  expect(api).toHaveBeenCalledWith('/v1/consumos/c/recalculo', 'token', { method: 'POST' });
+ expect(await screen.findByText('Revisão 1 · Criação')).toBeVisible();
+ expect(api.mock.calls.filter(([path]) => path.includes('/v1/consumos/c/revisoes?')).length).toBeGreaterThanOrEqual(2);
 });
 
-test('consumo duplicado mostra resultado original e não grava novamente', async () => {
+test('conflito no lançamento orienta abrir o consumo salvo', async () => {
  mockJourney(true); renderJornadas('/consumos'); await fillConsumption();
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
  expect(await screen.findByRole('alert')).toHaveTextContent('Este consumo já existe');
- expect(screen.getByRole('region', { name: 'Resultado salvo' })).toHaveTextContent('57,750');
- expect(api.mock.calls.some(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toBe(false);
+ fireEvent.click(await screen.findByRole('button', { name: /Eletricidade.*outubro/ }));
+ expect(await screen.findByRole('region', { name: 'Resultado salvo' })).toHaveTextContent('57,750');
+ expect(api.mock.calls.filter(c => c[2]?.method === 'POST')).toHaveLength(1);
 });
 
 test('falha de consulta não afirma que a empresa não possui lojas e permite recuperar', async () => {
@@ -142,7 +152,7 @@ test('quantidade inválida recebe foco, explicação local e preserva o rascunho
  expect(quantity).toHaveAttribute('aria-invalid', 'true');
  expect(quantity).toHaveAccessibleDescription(/decimal não negativa/);
  expect(quantity).toHaveValue('-1');
- expect(api.mock.calls.some(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toBe(false);
+ expect(api.mock.calls.some(c => c[2]?.method === 'POST')).toBe(false);
  fireEvent.change(quantity, { target: { value: '1,5' } });
  expect(quantity).not.toHaveAttribute('aria-invalid');
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
@@ -179,7 +189,7 @@ test('referência indisponível não transforma gravação confirmada em falha',
  api.mockImplementation(working);
  fireEvent.click(screen.getByRole('button', { name: 'Carregar referência novamente' }));
  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
- expect(api.mock.calls.filter(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toHaveLength(1);
+ expect(api.mock.calls.filter(c => c[2]?.method === 'POST')).toHaveLength(1);
 });
 
 test('mantém resultado confirmado quando a consulta após salvar falha', async () => {
@@ -192,7 +202,7 @@ test('mantém resultado confirmado quando a consulta após salvar falha', async 
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
  expect(await screen.findByText('Consumo salvo. Não foi possível atualizar a consulta; confira os consumos salvos antes de reenviar.')).toBeVisible();
  expect(screen.getByRole('region', { name: 'Resultado salvo' })).toHaveTextContent('57,750');
- expect(api.mock.calls.filter(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toHaveLength(1);
+ expect(api.mock.calls.filter(c => c[2]?.method === 'POST')).toHaveLength(1);
 });
 
 test('rascunho de um usuário não aparece para outra conta', async () => {
@@ -268,4 +278,74 @@ test('unidade desativada permite consultar histórico sem liberar a coleta', asy
  expect(await screen.findByText(/O histórico continua disponível/)).toBeVisible();
  expect(screen.queryByLabelText('Quantidade')).not.toBeInTheDocument();
  expect(screen.getByRole('button', { name: 'Salvar consumo' })).toBeDisabled();
+});
+
+test('repete uma submissão sem resposta com o mesmo UUID e usa outro UUID em uma nova submissão', async () => {
+ mockJourney();
+ const working = api.getMockImplementation()!;
+ let writes = 0;
+ api.mockImplementation(async (...args) => {
+  if (args[0] === '/v1/consumos' && args[2]?.method === 'POST' && writes++ === 0) throw new ApiError(0, 'Sem conexão');
+  return working(...args);
+ });
+ renderJornadas('/consumos'); await fillConsumption();
+ const save = () => fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
+ save();
+ expect(await screen.findByRole('alert')).toHaveTextContent('Tente novamente com os mesmos dados');
+ save();
+ expect(await screen.findByText(/Consumo salvo e consultado/)).toBeVisible();
+ save();
+ await waitFor(() => expect(writes).toBe(3));
+ const keys = api.mock.calls.filter(([path]) => path === '/v1/consumos').map(([, , options]) => new Headers(options?.headers).get('Idempotency-Key'));
+ expect(keys[0]).toMatch(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
+ expect(keys[1]).toBe(keys[0]);
+ expect(keys[2]).not.toBe(keys[1]);
+});
+
+test('corrige com revisão-base, recupera conflito e cancela com motivo', async () => {
+ mockJourney(true);
+ const working = api.getMockImplementation()!;
+ let current = recordFixture;
+ let attempt = 0;
+ api.mockImplementation(async (...args) => {
+  if (args[0] === '/v1/consumos/c') return current;
+  if (args[0].endsWith('/corrigir')) {
+   if (attempt++ === 0) { current = { ...current, revisao_atual: 2 }; throw new ApiError(409, 'Revisão desatualizada'); }
+   return current = { ...current, revisao_atual: 3, atualizado_por_uid: 'autor-2', atualizado_em: '2026-01-02T09:00:00Z' };
+  }
+  if (args[0].endsWith('/cancelar')) return current = { ...current, revisao_atual: 4, status: 'cancelado' };
+  return working(...args);
+ });
+ renderJornadas('/consumos');
+ fireEvent.click(await screen.findByRole('button', { name: /Eletricidade.*outubro/ }));
+ const correct = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Corrigir consumo' }));
+  fireEvent.change(screen.getByLabelText('Quantidade corrigida'), { target: { value: '2' } });
+  fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Conta revisada' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar correção' }));
+ };
+ await correct();
+ expect(await screen.findByText(/Recarregue os dados/)).toBeVisible();
+ fireEvent.click(screen.getByRole('button', { name: 'Recarregar dados do lançamento' }));
+ await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+ expect(screen.getByText('Revisão 2')).toBeVisible();
+ await correct();
+ expect(await screen.findByText('Revisão 3')).toBeVisible();
+ expect(api).toHaveBeenCalledWith('/v1/consumos/c/corrigir', 'token', expect.objectContaining({
+  headers: { 'Idempotency-Key': expect.any(String) },
+  body: JSON.stringify({ motivo: 'Conta revisada', revisao_base: 2, quantidade: '2', unidade_medida: 'MWh' }),
+ }));
+ await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+ fireEvent.click(screen.getByText(/Rastreabilidade do cálculo/));
+ expect(screen.getByText('autor-2')).toBeVisible();
+ fireEvent.click(screen.getByRole('button', { name: 'Cancelar lançamento' }));
+ expect(screen.getByText(/cancelamento é irreversível/)).toBeVisible();
+ expect(screen.getByLabelText('Motivo')).toBeRequired();
+ fireEvent.change(screen.getByLabelText('Motivo'), { target: { value: 'Conta duplicada' } });
+ fireEvent.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }));
+ expect(await screen.findByText(/Lançamento cancelado/, { selector: '.result-card > p' })).toBeVisible();
+ expect(api).toHaveBeenCalledWith('/v1/consumos/c/cancelar', 'token', expect.objectContaining({
+  body: JSON.stringify({ motivo: 'Conta duplicada', revisao_base: 3 }),
+  headers: { 'Idempotency-Key': expect.any(String) },
+ }));
 });
