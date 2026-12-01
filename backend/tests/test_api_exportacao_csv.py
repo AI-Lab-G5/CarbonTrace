@@ -267,3 +267,29 @@ def test_itens_saem_por_codigo_da_unidade_e_fonte():
         ("loja-01", "eletricidade"),
         ("loja-02", "eletricidade"),
     ]
+
+
+def test_item_traz_quem_lancou_e_quem_alterou(como_funcionario, como_colega):
+    """CA-05: UID e datas. Ana lanca, Carlos corrige."""
+    unidade = _unidade(como_funcionario, "loja-a", "SP")
+    consumo = _lancar(como_funcionario, unidade, "1500")
+    como_colega.post(
+        f"/v1/consumos/{consumo['id']}/corrigir",
+        json={
+            "quantidade": "1000",
+            "unidade_medida": "kWh",
+            "motivo": "leitura errada",
+            "revisao_base": 1,
+        },
+    )
+    snap = como_funcionario.post("/v1/snapshots", json={"competencia": MES}).json()["snapshot"]
+
+    item = next(
+        linha
+        for linha in _ler(_exportar(como_funcionario, snap["id"]).text)
+        if linha["secao"] == "item"
+    )
+    assert item["lancado_por_uid"] == "ana"
+    assert item["lancado_em"]
+    assert item["alterado_por_uid"] == "carlos"
+    assert item["alterado_em"] >= item["lancado_em"]

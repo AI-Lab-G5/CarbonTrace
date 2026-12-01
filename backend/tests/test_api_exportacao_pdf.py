@@ -190,3 +190,59 @@ def test_mediana_do_pdf_usa_a_mesma_regra_do_dashboard(como_funcionario):
 
     texto = _texto(_exportar(como_funcionario, snap["id"]))
     assert "Mediana: 85.200 kg CO2e" in texto
+
+
+def test_pdf_mostra_autoria_dos_lancamentos(como_funcionario, como_colega):
+    unidade = _unidade(como_funcionario, "loja-a", "SP")
+    consumo = _lancar(como_funcionario, unidade, "1500")
+    como_colega.post(
+        f"/v1/consumos/{consumo['id']}/corrigir",
+        json={
+            "quantidade": "1000",
+            "unidade_medida": "kWh",
+            "motivo": "leitura errada",
+            "revisao_base": 1,
+        },
+    )
+    snap = _gerar(como_funcionario)
+
+    texto = _texto(_exportar(como_funcionario, snap["id"]))
+    assert "Lancado por / em" in texto
+    assert "ana " in texto
+    assert "carlos " in texto
+
+
+def test_snapshot_vazio_gera_pdf_explicativo(como_funcionario):
+    """CA-05: snapshot sem lancamento sai com explicacao, nao com tabelas vazias."""
+    from app.services.relatorio_pdf import AVISO_VAZIO
+
+    snap = _gerar(como_funcionario)
+    resposta = _exportar(como_funcionario, snap["id"])
+    assert resposta.status_code == 200
+
+    texto = _sem_quebras(_texto(resposta))
+    assert _sem_quebras(AVISO_VAZIO) in texto
+    assert "(sem registros)" in texto
+    assert "Total da competencia: 0.000 kg CO2e" in texto
+
+
+def test_competencia_so_com_cancelado_tambem_explica(como_funcionario):
+    from app.services.relatorio_pdf import AVISO_VAZIO
+
+    unidade = _unidade(como_funcionario, "loja-a", "SP")
+    consumo = _lancar(como_funcionario, unidade, "1500")
+    como_funcionario.post(
+        f"/v1/consumos/{consumo['id']}/cancelar",
+        json={"motivo": "duplicado", "revisao_base": 1},
+    )
+    snap = _gerar(como_funcionario)
+
+    texto = _sem_quebras(_texto(_exportar(como_funcionario, snap["id"])))
+    assert _sem_quebras(AVISO_VAZIO) in texto
+
+
+def test_com_lancamento_valido_nao_mostra_aviso_de_vazio(como_funcionario, snapshot):
+    from app.services.relatorio_pdf import AVISO_VAZIO
+
+    texto = _sem_quebras(_texto(_exportar(como_funcionario, snapshot["id"])))
+    assert _sem_quebras(AVISO_VAZIO) not in texto

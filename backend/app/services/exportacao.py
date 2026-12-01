@@ -93,6 +93,10 @@ COLUNAS_CSV = (
     "impressao_digital",
     "gerado_em",
     "gerado_por_uid",
+    "lancado_por_uid",
+    "lancado_em",
+    "alterado_por_uid",
+    "alterado_em",
     "tem_fator_preliminar",
     "exportado_em",
 )
@@ -187,6 +191,12 @@ def linhas_csv(relatorio: Relatorio, *, exportado_em: str) -> list[dict]:
             "fator_valor": i["fator_valor"],
             "fator_status": i.get("fator_status") or "",
             "emissao_kg_co2e": i["emissao_kg_co2e"],
+            # Autoria do lancamento (CA-05): quem lancou e quem fez a
+            # ultima alteracao (correcao ou cancelamento), com as datas.
+            "lancado_por_uid": i.get("criado_por_uid") or "",
+            "lancado_em": i.get("criado_em") or "",
+            "alterado_por_uid": i.get("atualizado_por_uid") or "",
+            "alterado_em": i.get("atualizado_em") or "",
         }
         for i in relatorio.itens
     ]

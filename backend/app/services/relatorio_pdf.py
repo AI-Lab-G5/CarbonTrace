@@ -37,6 +37,12 @@ AVISO_NAO_CERTIFICACAO = (
     "ou norma equivalente."
 )
 
+AVISO_VAZIO = (
+    "Nenhum lancamento valido nesta competencia: o snapshot foi gerado sem "
+    "dados e todos os totais sao zero. Se havia consumos a lancar, lance-os "
+    "e gere um snapshot novo; este continua registrado como foi publicado."
+)
+
 AVISO_PRELIMINAR = (
     "ATENCAO: parte dos lancamentos usa fatores de emissao com status "
     "PRELIMINAR. O total pode mudar quando a versao definitiva dos fatores "
@@ -103,6 +109,11 @@ def _paragrafo(pdf: FPDF, texto: str, *, negrito: bool = False) -> None:
 
 
 def _tabela(pdf: FPDF, cabecalho: list[str], linhas: list[list], larguras: tuple) -> None:
+    if not linhas:
+        # Tabela so com cabecalho parece defeito; uma linha dizendo que
+        # nao ha dados e o que o leitor precisa.
+        _paragrafo(pdf, "(sem registros)")
+        return
     pdf.set_font("Helvetica", size=7.5)
     with pdf.table(
         width=sum(larguras),
@@ -118,6 +129,13 @@ def _tabela(pdf: FPDF, cabecalho: list[str], linhas: list[list], larguras: tuple
             for valor in linha:
                 celulas.cell(_texto(valor))
     pdf.set_font("Helvetica", size=8)
+
+
+def _autoria(uid: str | None, quando: str | None) -> str:
+    """'uid AAAA-MM-DD HH:MM' -- a data completa esta no CSV."""
+    if not uid:
+        return "-"
+    return f"{uid} {(quando or '')[:16].replace('T', ' ')}".strip()
 
 
 def _comparacao(relatorio: Relatorio):
@@ -167,6 +185,10 @@ def gerar_pdf(relatorio: Relatorio, *, exportado_em: str) -> bytes:
     ):
         pdf.cell(38, 5, _texto(f"{rotulo_campo}:"))
         pdf.cell(0, 5, _texto(valor), new_x="LMARGIN", new_y="NEXT")
+
+    if not relatorio.itens or not any(i["status"] == "ativo" for i in relatorio.itens):
+        pdf.ln(2)
+        _paragrafo(pdf, AVISO_VAZIO, negrito=True)
 
     if snap.get("tem_fator_preliminar"):
         pdf.ln(2)
@@ -254,6 +276,8 @@ def gerar_pdf(relatorio: Relatorio, *, exportado_em: str) -> bytes:
             "Fator",
             "Versao",
             "Emissao (kg CO2e)",
+            "Lancado por / em",
+            "Alterado por / em",
         ],
         [
             [
@@ -266,10 +290,12 @@ def gerar_pdf(relatorio: Relatorio, *, exportado_em: str) -> bytes:
                 i["fator_valor"],
                 f"{i['fator_versao']} ({i.get('fator_status') or '-'})",
                 i["emissao_kg_co2e"],
+                _autoria(i.get("criado_por_uid"), i.get("criado_em")),
+                _autoria(i.get("atualizado_por_uid"), i.get("atualizado_em")),
             ]
             for i in relatorio.itens
         ],
-        (30, 28, 12, 20, 36, 40, 22, 40, 45),
+        (24, 22, 10, 18, 28, 30, 16, 30, 27, 34, 34),
     )
 
     # ---- metodologia e aviso ----
