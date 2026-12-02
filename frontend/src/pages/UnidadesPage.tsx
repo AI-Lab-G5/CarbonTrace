@@ -4,12 +4,15 @@ import { sourceName } from '@/utils/presentation';
 import { useNavigate } from 'react-router';
 import { useJornadasContext } from '@/hooks/useJornadasContext';
 import { LoadingCards } from '@/components/LoadingCards';
+import { ActionDialog } from '@/components/ActionDialog';
+import { StatusIcon } from '@/components/StatusIcon';
 import { FormFeedback } from '@/components/FormFeedback';
 
 export function UnidadesPage() {
   const j = useJornadasContext();
   const navigate = useNavigate();
   const [editing, setEditing] = useState<Unidade>();
+  const [deactivating, setDeactivating] = useState<Unidade>();
   const formHeading = useRef<HTMLHeadingElement>(null);
   function startEditing(unit: Unidade) {
     j.beginUnitForm();
@@ -23,11 +26,15 @@ export function UnidadesPage() {
       {j.unitsLoading ? <LoadingCards label="Carregando unidades…"/> : !j.units.length && !j.unitsError ? <div className="empty-state"><span className="empty-symbol" aria-hidden="true">⌂</span><h3>Comece pela primeira loja</h3><p>Nenhuma unidade encontrada. Cadastre sua primeira loja.</p><a className="text-link" href="#cadastro-unidade">Cadastrar unidade ↓</a></div> : <ul className="unit-grid">
         {j.units.map(u => <li key={u.id} className={`unit-card ${j.createdId === u.id ? 'just-created' : ''}`}>
           <span className="unit-symbol" aria-hidden="true">⌂</span>
-          <h3>{u.nome}</h3><p>{u.cidade} / {u.uf}{u.codigo ? ` · ${u.codigo}` : ''}</p>
-          {u.ativa === false && <p>Unidade desativada</p>}
+          <h3 id={`unit-heading-${u.id}`} tabIndex={-1}>{u.nome}</h3><p>{u.cidade} / {u.uf}{u.codigo ? ` · ${u.codigo}` : ''}</p>
+          {u.ativa === false && <p><StatusIcon kind="inactive"/>Unidade desativada</p>}
           {j.createdId === u.id && <span className="new-label">Recém-cadastrada</span>}
           <div className="unit-actions"><button className="text-link" disabled={j.busy} onClick={() => void j.consultUnit(u.id)}>{j.operation === `unit-${u.id}` ? 'Consultando…' : 'Consultar loja'}</button>
           <button className="text-link" disabled={j.busy} onClick={() => startEditing(u)}>Editar unidade</button>
+          {u.ativa !== false && <button className="text-link" disabled={j.busy} onClick={() => {
+            j.clearDeactivationError();
+            setDeactivating(u);
+          }}>Desativar unidade</button>}
           {u.ativa !== false && <button className="btn ghost" disabled={j.busy} onClick={() => { if (j.unit !== u.id) j.selectUnit(u.id); navigate('/consumos'); }}>Registrar consumo →</button>}</div>
         </li>)}
       </ul>}
@@ -80,9 +87,8 @@ export function UnidadesPage() {
               </label>)}
             </div>
           </fieldset>
-          {editing && <div className="unit-checkboxes">
-            <label><input type="checkbox" name="ativa" defaultChecked={editing.ativa !== false}/>Unidade ativa</label>
-            <p className="nota">Desativar bloqueia novos lançamentos e preserva o histórico.</p>
+          {editing?.ativa === false && <div className="unit-checkboxes">
+            <label><input type="checkbox" name="ativa" />Reativar unidade</label>
           </div>}
           <FormFeedback key={j.attempt} message={j.unitFormError} focus/>
           <div className="auth-actions">
@@ -92,5 +98,14 @@ export function UnidadesPage() {
         </fieldset>
       </form>
     </section>
+    {deactivating && <ActionDialog title={`Desativar ${deactivating.nome}?`} busy={j.busy} onClose={() => setDeactivating(undefined)}>
+      <p>A unidade deixará de aceitar novos lançamentos. O histórico permanece disponível.</p>
+      <FormFeedback message={j.deactivationError} focus/>
+      <button className="btn" disabled={j.busy} onClick={() => void j.deactivateUnit(deactivating, () => {
+        if (editing?.id === deactivating.id) setEditing(undefined);
+        setDeactivating(undefined);
+        requestAnimationFrame(() => document.getElementById(`unit-heading-${deactivating.id}`)?.focus());
+      })}>{j.busy ? 'Desativando…' : 'Confirmar desativação'}</button>
+    </ActionDialog>}
   </>;
 }

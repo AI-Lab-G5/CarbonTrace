@@ -1,4 +1,4 @@
-import { API_BASE_URL } from './apiConfig';
+import { API_BASE_URL, API_READ_TIMEOUT, API_WRITE_TIMEOUT } from './apiConfig';
 
 export class ApiError extends Error {
   status: number;
@@ -11,8 +11,8 @@ export async function request<T>(path: string, token: string, options: RequestIn
   if (options.signal?.aborted) controller.abort();
   options.signal?.addEventListener('abort', cancel, { once: true });
   let timedOut = false;
-  const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 90_000);
   const writing = options.method && !['GET', 'HEAD'].includes(options.method.toUpperCase());
+  const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, writing ? API_WRITE_TIMEOUT : API_READ_TIMEOUT);
   try {
     let response: Response;
     try {

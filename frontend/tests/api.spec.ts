@@ -37,7 +37,7 @@ test('tempo limite libera a interface sem repetir gravação e orienta conferir 
  }));
  vi.stubGlobal('fetch', fetcher);
  const pending = expect(request('/v1/consumos', 't', { method: 'PUT' })).rejects.toThrow('Consulte os registros antes de tentar salvar novamente');
- await vi.advanceTimersByTimeAsync(90_000);
+ await vi.advanceTimersByTimeAsync(15_000);
  await pending;
  expect(fetcher).toHaveBeenCalledTimes(1);
 });
