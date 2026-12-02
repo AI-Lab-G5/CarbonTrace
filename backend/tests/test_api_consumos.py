@@ -37,7 +37,7 @@ def test_fluxo_completo_de_lancamento(como_funcionario, unidade):
     (0,0385). Nao e detalhe: e o motivo de o fator viajar junto do
     lancamento em vez de ser consultado na hora de ler.
     """
-    resposta = como_funcionario.put(
+    resposta = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade,
@@ -47,7 +47,7 @@ def test_fluxo_completo_de_lancamento(como_funcionario, unidade):
             "unidade_medida": "kWh",
         },
     )
-    assert resposta.status_code == 200
+    assert resposta.status_code == 201
 
     corpo = resposta.json()
     assert corpo["emissao_kg_co2e"] == "63.900"
@@ -61,7 +61,7 @@ def test_numeros_trafegam_como_texto(como_funcionario, unidade):
     Se um deles virasse float, o front receberia 57.75000000000001 em
     algum caso e a conferencia com a planilha deixaria de bater.
     """
-    corpo = como_funcionario.put(
+    corpo = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade,
@@ -83,7 +83,7 @@ def test_numeros_trafegam_como_texto(como_funcionario, unidade):
 
 def test_mwh_e_convertido_antes_do_calculo(como_funcionario, unidade):
     """2,5 MWh = 2500 kWh x 0,0426 = 106,500."""
-    corpo = como_funcionario.put(
+    corpo = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade,
@@ -100,8 +100,13 @@ def test_mwh_e_convertido_antes_do_calculo(como_funcionario, unidade):
     assert corpo["emissao_kg_co2e"] == "106.500"
 
 
-def test_lancamento_repetido_sobrescreve(como_funcionario, unidade):
-    """Idempotencia: duplo clique nao vira consumo em dobro (ADR-006)."""
+def test_lancamento_repetido_nao_duplica(como_funcionario, unidade):
+    """Duplo clique nao vira consumo em dobro.
+
+    Ate o CP3 isso era garantido sobrescrevendo (ADR-006). A partir do
+    CP4 o segundo envio da 409 e o primeiro fica intacto; o reenvio de
+    rede legitimo e tratado pela Idempotency-Key (ADR-014).
+    """
     pedido = {
         "unidade_id": unidade,
         "competencia": "2026-02",
@@ -109,25 +114,37 @@ def test_lancamento_repetido_sobrescreve(como_funcionario, unidade):
         "quantidade": "1000",
         "unidade_medida": "kWh",
     }
-    primeiro = como_funcionario.put("/v1/consumos", json=pedido).json()
-    segundo = como_funcionario.put("/v1/consumos", json=pedido).json()
+    primeiro = como_funcionario.post("/v1/consumos", json=pedido)
+    segundo = como_funcionario.post("/v1/consumos", json=pedido)
 
-    assert primeiro["id"] == segundo["id"]
+    assert primeiro.status_code == 201
+    assert segundo.status_code == 409
 
     pagina = como_funcionario.get("/v1/consumos?competencia=2026-02").json()
     assert len([c for c in pagina["itens"] if c["unidade_id"] == unidade]) == 1
 
 
 def test_correcao_substitui_o_valor_anterior(como_funcionario, unidade):
-    base = {
-        "unidade_id": unidade,
-        "competencia": "2026-03",
-        "fonte_id": "eletricidade",
-        "unidade_medida": "kWh",
-    }
-    como_funcionario.put("/v1/consumos", json={**base, "quantidade": "10000"})
-    corrigido = como_funcionario.put(
-        "/v1/consumos", json={**base, "quantidade": "1000"}
+    """10000 kWh corrigido para 1000 kWh: o valor vigente passa a 42,600."""
+    criado = como_funcionario.post(
+        "/v1/consumos",
+        json={
+            "unidade_id": unidade,
+            "competencia": "2026-03",
+            "fonte_id": "eletricidade",
+            "unidade_medida": "kWh",
+            "quantidade": "10000",
+        },
+    ).json()
+
+    corrigido = como_funcionario.post(
+        f"/v1/consumos/{criado['id']}/corrigir",
+        json={
+            "quantidade": "1000",
+            "unidade_medida": "kWh",
+            "motivo": "zero a mais",
+            "revisao_base": criado["revisao_atual"],
+        },
     ).json()
 
     assert corrigido["emissao_kg_co2e"] == "42.600"
@@ -140,7 +157,7 @@ def test_recalculo_devolve_o_mesmo_numero(como_funcionario, unidade):
     compara com o gravado. Divergencia vira 500, porque seria defeito
     nosso, nao erro de quem chamou.
     """
-    consumo = como_funcionario.put(
+    consumo = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade,
@@ -163,7 +180,7 @@ def test_competencia_de_2025_usa_a_versao_de_2025(como_funcionario, unidade):
     continua na v1. E o que permite reabrir o inventario do ano passado
     e encontrar os mesmos numeros.
     """
-    corpo = como_funcionario.put(
+    corpo = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade,
@@ -181,7 +198,7 @@ def test_competencia_de_2025_usa_a_versao_de_2025(como_funcionario, unidade):
 
 def test_competencia_de_2026_usa_a_versao_nova(como_funcionario, unidade):
     """Mesma quantidade, fator diferente: 1500 x 0,0426 = 63,900."""
-    corpo = como_funcionario.put(
+    corpo = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade,
@@ -203,7 +220,7 @@ def test_competencia_de_2026_usa_a_versao_nova(como_funcionario, unidade):
 
 def test_zero_e_gravado_como_lancamento(como_funcionario, unidade):
     """CA-03 da #11: zero e aceito e persiste, com emissao zero."""
-    resposta = como_funcionario.put(
+    resposta = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade,
@@ -213,7 +230,7 @@ def test_zero_e_gravado_como_lancamento(como_funcionario, unidade):
             "unidade_medida": "L",
         },
     )
-    assert resposta.status_code == 200
+    assert resposta.status_code == 201
     assert resposta.json()["emissao_kg_co2e"] == "0.000"
 
     # Precisa aparecer na listagem: um mes declarado como zero e
@@ -228,7 +245,7 @@ def test_zero_e_gravado_como_lancamento(como_funcionario, unidade):
     [("-5", "negativa"), ("99999999", "teto")],
 )
 def test_quantidade_fora_das_regras(como_funcionario, unidade, quantidade, trecho):
-    resposta = como_funcionario.put(
+    resposta = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade,
@@ -243,7 +260,7 @@ def test_quantidade_fora_das_regras(como_funcionario, unidade, quantidade, trech
 
 
 def test_unidade_de_medida_incompativel(como_funcionario, unidade):
-    resposta = como_funcionario.put(
+    resposta = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade,
@@ -258,7 +275,7 @@ def test_unidade_de_medida_incompativel(como_funcionario, unidade):
 
 
 def test_fonte_fora_do_catalogo(como_funcionario, unidade):
-    resposta = como_funcionario.put(
+    resposta = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade,
@@ -273,7 +290,7 @@ def test_fonte_fora_do_catalogo(como_funcionario, unidade):
 
 
 def test_unidade_inexistente(como_funcionario):
-    resposta = como_funcionario.put(
+    resposta = como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": "nao-existe",
@@ -319,7 +336,7 @@ def test_catalogo_marca_o_status_preliminar(como_funcionario):
 
 
 def test_consolidado_soma_a_rede(como_funcionario, unidade):
-    como_funcionario.put(
+    como_funcionario.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade,

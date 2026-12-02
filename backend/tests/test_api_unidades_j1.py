@@ -194,7 +194,7 @@ def test_patch_valida_a_uf(como_funcionario):
 
 def _lancar(cliente, unidade_id, quantidade="1500", fonte="eletricidade"):
     unidade_medida = {"eletricidade": "kWh", "diesel": "L", "glp": "kg"}[fonte]
-    return cliente.put(
+    return cliente.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade_id,
@@ -242,7 +242,7 @@ def test_reativar_volta_a_aceitar_lancamento(como_funcionario):
     como_funcionario.patch(f"/v1/unidades/{criada['id']}", json={"ativa": False})
     como_funcionario.patch(f"/v1/unidades/{criada['id']}", json={"ativa": True})
 
-    assert _lancar(como_funcionario, criada["id"]).status_code == 200
+    assert _lancar(como_funcionario, criada["id"]).status_code == 201
 
 
 def test_fonte_fora_das_esperadas_e_bloqueada(como_funcionario):
@@ -260,4 +260,4 @@ def test_sem_fontes_esperadas_nada_e_bloqueado(como_funcionario):
     permitida".
     """
     criada = _criar(como_funcionario).json()
-    assert _lancar(como_funcionario, criada["id"], "100", fonte="diesel").status_code == 200
+    assert _lancar(como_funcionario, criada["id"], "100", fonte="diesel").status_code == 201

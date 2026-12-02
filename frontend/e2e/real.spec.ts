@@ -31,14 +31,14 @@ test('J1-J3 real: cadastro, consumo, recarga, fator original e logout', async ({
  await page.getByRole('button',{name:'Salvar consumo'}).click();
  await expect(page.getByRole('alert')).toContainText('decimal não negativa');
  await page.getByLabel('Quantidade',{exact:true}).fill('1');
- const responsePromise=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/v1/consumos') && r.request().method()==='PUT');
+ const responsePromise=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/v1/consumos') && r.request().method()==='POST');
  await page.getByRole('button',{name:'Salvar consumo'}).click();
  const saved=await (await responsePromise).json();
  expect(saved.criado_por_uid).toBeTruthy();
  expect(saved.criado_em).toBeTruthy();
  const authA = await request.post('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-carbontrace-key',{data:{email:emailA,password,returnSecureToken:true}});
  const tokenA=(await authA.json()).idToken;
- const invalid=await request.put('/api/v1/consumos',{headers:{Authorization:`Bearer ${tokenA}`},data:{unidade_id:saved.unidade_id,competencia:'2025-10',fonte_id:'eletricidade',quantidade:'-1',unidade_medida:'MWh'}});
+ const invalid=await request.post('/api/v1/consumos',{headers:{Authorization:`Bearer ${tokenA}`},data:{unidade_id:saved.unidade_id,competencia:'2025-10',fonte_id:'eletricidade',quantidade:'-1',unidade_medida:'MWh'}});
  expect(invalid.status()).toBe(422);
  const preserved=await request.get(`/api/v1/consumos/${saved.id}`,{headers:{Authorization:`Bearer ${tokenA}`}});
  expect((await preserved.json()).emissao_kg_co2e).toBe('38.500');

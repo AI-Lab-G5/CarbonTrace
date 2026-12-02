@@ -88,8 +88,8 @@ def test_reenvio_de_lancamento_nao_grava_de_novo(como_funcionario, banco):
     }
     cabecalhos = {CABECALHO: "lanc-1"}
 
-    primeiro = como_funcionario.put("/v1/consumos", json=lancamento, headers=cabecalhos)
-    segundo = como_funcionario.put("/v1/consumos", json=lancamento, headers=cabecalhos)
+    primeiro = como_funcionario.post("/v1/consumos", json=lancamento, headers=cabecalhos)
+    segundo = como_funcionario.post("/v1/consumos", json=lancamento, headers=cabecalhos)
 
     assert primeiro.json() == segundo.json()
     # A data de alteracao e a prova de que nada foi regravado: se o
@@ -157,25 +157,24 @@ def test_mesma_chave_de_outro_usuario_nao_colide(como_funcionario, como_colega):
     """O uid faz parte do escopo, e so ele distingue os dois pedidos aqui.
 
     Mesma empresa, mesmo lancamento, mesma chave, mesmo corpo -- tudo
-    igual, menos quem envia. Se o uid nao estivesse no escopo, o pedido
-    do colega encontraria o registro da Ana e devolveria a resposta
-    dela, com a autoria dela.
+    igual, menos quem envia. Com o uid no escopo, o pedido do colega e
+    novo: corre, encontra o lancamento da Ana ja criado e recebe 409.
+    Sem o uid, ele encontraria o registro da Ana e receberia de volta a
+    criacao DELA, como se ele mesmo tivesse lancado.
 
-    A primeira versao deste teste trocava o codigo da unidade entre os
-    dois pedidos. Como o codigo entra no escopo como recurso, a busca ja
-    falhava por esse outro motivo, e o teste passava mesmo com o uid
-    fora do escopo. A mutacao mostrou.
+    Historico: a primeira versao trocava o codigo da unidade entre os
+    pedidos e passava por outro motivo; a segunda usava PUT, que deixou
+    de existir no CP4.
     """
     unidade = como_funcionario.post("/v1/unidades", json=UNIDADE).json()
     cabecalhos = {CABECALHO: "igual-nos-dois"}
     corpo = _lancamento(unidade["id"])
 
-    da_ana = como_funcionario.put("/v1/consumos", json=corpo, headers=cabecalhos)
-    do_colega = como_colega.put("/v1/consumos", json=corpo, headers=cabecalhos)
+    da_ana = como_funcionario.post("/v1/consumos", json=corpo, headers=cabecalhos)
+    do_colega = como_colega.post("/v1/consumos", json=corpo, headers=cabecalhos)
 
-    assert da_ana.json()["atualizado_por_uid"] == "ana"
-    assert do_colega.json()["atualizado_por_uid"] == "carlos"
-
+    assert da_ana.status_code == 201
+    assert do_colega.status_code == 409, "o colega recebeu a resposta da Ana"
 
 # --------------------------------------------------------------------
 # Regra 3: janela de 24h
@@ -185,25 +184,27 @@ def test_mesma_chave_de_outro_usuario_nao_colide(como_funcionario, como_colega):
 def test_fora_da_janela_a_chave_volta_a_ser_nova(como_funcionario, banco):
     """Reenvio de ontem nao e reenvio: e um pedido novo.
 
-    Mesmo lancamento (mesmo recurso), mesma chave, quantidade diferente.
-    Dentro da janela isso e 409. Fora dela, a chave nao existe mais e o
-    lancamento e corrigido normalmente -- e so a expiracao explica a
-    diferenca entre os dois resultados.
-
-    A primeira versao mudava o codigo da unidade, o que mudava o recurso
-    e fazia a busca falhar independente da janela. Passava mesmo com a
-    expiracao desligada.
+    Mesma chave em duas correcoes com corpos diferentes. Dentro da
+    janela, a segunda e 409 (chave reaproveitada). Fora dela, a chave
+    nao existe mais e a segunda correcao corre normalmente -- e so a
+    expiracao explica a diferenca.
     """
     unidade = como_funcionario.post("/v1/unidades", json=UNIDADE).json()
+    criado = como_funcionario.post("/v1/consumos", json=_lancamento(unidade["id"])).json()
+    url = f"/v1/consumos/{criado['id']}/corrigir"
     cabecalhos = {CABECALHO: "vencida"}
 
-    como_funcionario.put(
-        "/v1/consumos", json=_lancamento(unidade["id"], "1500"), headers=cabecalhos
-    )
+    def corpo(quantidade, base):
+        return {
+            "quantidade": quantidade,
+            "unidade_medida": "kWh",
+            "motivo": "x",
+            "revisao_base": base,
+        }
 
-    dentro = como_funcionario.put(
-        "/v1/consumos", json=_lancamento(unidade["id"], "1000"), headers=cabecalhos
-    )
+    assert como_funcionario.post(url, json=corpo("1000", 1), headers=cabecalhos).status_code == 200
+
+    dentro = como_funcionario.post(url, json=corpo("500", 2), headers=cabecalhos)
     assert dentro.status_code == 409, "dentro da janela, corpo diferente e conflito"
 
     # Envelhece o registro direto no banco, em vez de esperar 24h.
@@ -215,11 +216,10 @@ def test_fora_da_janela_a_chave_volta_a_ser_nova(como_funcionario, banco):
         dados["expira_em"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
         registros.document(doc.id).set(dados)
 
-    fora = como_funcionario.put(
-        "/v1/consumos", json=_lancamento(unidade["id"], "1000"), headers=cabecalhos
-    )
+    fora = como_funcionario.post(url, json=corpo("500", 2), headers=cabecalhos)
     assert fora.status_code == 200
-    assert fora.json()["emissao_kg_co2e"] == "42.600"
+    assert fora.json()["revisao_atual"] == 3
+    assert fora.json()["emissao_kg_co2e"] == "21.300"
 
 def test_janela_e_de_24_horas():
     from app.services.idempotencia import JANELA

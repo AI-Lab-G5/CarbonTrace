@@ -18,7 +18,7 @@ from app.routers import (
 
 app = FastAPI(
     title="CarbonTrace API",
-    version="0.3.0",
+    version="0.4.0",
     description=(
         "Inventario de emissoes de GEE para redes de varejo e franquias.\n\n"
         "Quantidades e fatores trafegam como texto, nao como numero decimal: "

@@ -1,10 +1,15 @@
-# ADR-011 — Idempotência por `Idempotency-Key`, janela de 24 horas
+# ADR-014 — Idempotência por `Idempotency-Key`, janela de 24 horas
 
 **Status:** Aceito · **Data:** 2026-11-30 · **Autor:** Backend
 
-Decisão tomada para o CA-02 da issue #48 (Checkpoint 4). **Substituirá o
-[ADR-006](0006-idempotencia-de-lancamentos.md)** quando o PR-2 trocar o
-`PUT /v1/consumos` por `POST` com 409 em duplicado (CA-03).
+> Numerado originalmente como ADR-011, que colidia com o
+> [ADR-011 do Plano Custo Zero](0011-plano-custo-zero-e-render.md) (#34),
+> registrado antes. Renumerado em 01/12/2026; o conteúdo não mudou.
+
+Decisão tomada para o CA-02 da issue #48 (Checkpoint 4). Junto com o
+[ADR-012](0012-revisoes-de-lancamento.md), **substitui o
+[ADR-006](0006-idempotencia-de-lancamentos.md)**: o `PUT /v1/consumos` foi
+trocado por `POST` com 409 em duplicado (CA-03).
 
 ## Contexto
 
@@ -56,8 +61,7 @@ que quebraria o caminho do documento.
 
 **A favor.** Reenvio de rede deixa de ser problema sem que o 409 do CA-03
 perca o sentido. A garantia vale para qualquer escrita que adote o cabeçalho
-— hoje `POST /v1/unidades` e `PUT /v1/consumos`; no PR-2, as rotas de
-correção e cancelamento.
+— `POST /v1/unidades`, `POST /v1/consumos`, `/corrigir` e `/cancelar`.
 
 **Contra.** A proteção depende do cliente mandar o cabeçalho; sem ele, o
 pedido corre sem proteção. Isso é deliberado — tornar o cabeçalho

@@ -82,13 +82,16 @@ incluindo-as por engano.
 |---|---|---|
 | GET | `/healthz` | liveness - responde sem tocar em dependência |
 | GET | `/readyz` | readiness - verifica o Firestore; 503 se ele não responde |
-| GET POST | `/v1/unidades` | J1 - unidades da rede (GET paginado) |
-| GET | `/v1/unidades/{id}` | J1 |
+| GET POST | `/v1/unidades` | J1 - unidades da rede (GET paginado; POST exige `codigo` único na empresa) |
+| GET PATCH | `/v1/unidades/{id}` | J1 - consulta e edição; `ativa: false` desativa sem apagar o histórico |
 | GET | `/v1/fontes` | J1 - catálogo de fontes vigentes |
 | GET | `/v1/fontes/versoes`, `/v1/fontes/versoes/{versao}` | J1 |
-| GET PUT | `/v1/consumos` | J2 - lançamento mensal (GET paginado, PUT idempotente) |
-| GET | `/v1/consumos/{id}` | J2 |
-| POST | `/v1/consumos/{id}/recalculo` | J3 - prova do CA-03 |
+| GET POST | `/v1/consumos` | J2 - lançamento mensal (GET paginado; POST cria a revisão 1, 409 se já existe) |
+| GET | `/v1/consumos/{id}` | J2 - revisão vigente |
+| POST | `/v1/consumos/{id}/corrigir` | J2 - nova revisão com outra quantidade (exige `motivo` e `revisao_base`) |
+| POST | `/v1/consumos/{id}/cancelar` | J2 - cancelamento lógico, definitivo (exige `motivo` e `revisao_base`) |
+| GET | `/v1/consumos/{id}/revisoes` | J2 - histórico de revisões |
+| POST | `/v1/consumos/{id}/recalculo?revisao=N` | J3 - refaz a conta de qualquer revisão |
 | GET | `/v1/consolidado` | J3 [obsoleto] - preferir `/v1/agregados` |
 | POST | `/v1/empresas` | CA-01 - cadastra empresa com código único |
 | GET | `/v1/empresas/{codigo}` | CA-01 - consulta disponibilidade de código |
@@ -120,10 +123,26 @@ decimal). Razão completa em
 e os valores conferidos à mão em
 [`docs/dados/exemplos-conferidos.md`](../docs/dados/exemplos-conferidos.md).
 
+## Escritas: revisões, conflitos e reenvio
+
+Lançamento nunca é sobrescrito. `POST /v1/consumos` cria a revisão 1; mudar
+depois é `/corrigir` ou `/cancelar`, que gravam a revisão seguinte e guardam a
+anterior ([ADR-012](../docs/arquitetura/decisoes_adrs/0012-revisoes-de-lancamento.md)).
+
+Toda alteração manda `revisao_base`, a revisão que a tela tinha quando a pessoa
+começou a editar. Se outra pessoa alterou antes, a resposta é **409**: o front
+recarrega o lançamento em vez de apagar a correção alheia.
+
+Reenvio de rede é tratado pelo cabeçalho `Idempotency-Key`: mesma chave e mesmo
+corpo em 24 h devolvem a resposta anterior sem gravar de novo; mesma chave com
+corpo diferente dá 409. Gere **uma chave por intenção do usuário** (um clique
+em salvar), não por requisição
+([ADR-014](../docs/arquitetura/decisoes_adrs/0014-idempotencia-por-cabecalho.md)).
+
 ## Testes
 
 ```bash
-pytest           # suíte completa, 301 testes, sem dependência externa
+pytest           # suíte completa, sem dependência externa
 ruff check .     # lint
 ```
 
@@ -193,13 +212,13 @@ envelope:
 ```json
 {
   "itens": [ ... ],
-  "total_na_pagina": 50,
-  "limite": 50,
+  "total_na_pagina": 20,
+  "limite": 20,
   "proximo_cursor": "loja-asa-norte_2026-01_eletricidade"
 }
 ```
 
-`limite` tem padrão 50 e máximo 200. Para a próxima página, mande
+`limite` tem padrão 20 e máximo 100, em todas as listagens. Para a próxima página, mande
 `?cursor=<proximo_cursor>`. Quando `proximo_cursor` vem `null`, acabou - esse é
 o único sinal de fim, e a última página nunca devolve cursor.
 
@@ -221,8 +240,10 @@ região, mês e escopo, gravados num momento explícito.
 | POST | `/v1/snapshots` | Gera o snapshot de uma competência — **a única rota que grava** |
 | GET | `/v1/snapshots` | Lista os snapshots, paginado |
 | GET | `/v1/snapshots/{id}` | Cabeçalho com totais por região e escopo |
-| GET | `/v1/snapshots/{id}/unidades` | Linhas por unidade, paginado, filtro por região |
+| GET | `/v1/snapshots/{id}/unidades` | Linhas por unidade na ordem do ranking, paginado, filtros `regiao` e `unidade_id` |
 | GET | `/v1/snapshots/{id}/comparacao` | Ranking e desvio contra a mediana |
+| GET | `/v1/snapshots/{id}/exportar.csv` | Relatório em CSV (J5) |
+| GET | `/v1/snapshots/{id}/exportar.pdf` | Relatório em PDF (J5) |
 | GET | `/v1/agregados?competencia=` | Atalho: a versão vigente da competência |
 
 **Leitura nunca grava.** Competência sem snapshot responde 404 com a instrução
@@ -234,8 +255,14 @@ conteúdo. Gerar de novo sem mudança nos lançamentos devolve 200 com
 `criado: false` e o snapshot que já existe. Se algum lançamento mudou, nasce a
 versão seguinte e a anterior fica — snapshot nunca é editado nem apagado.
 
-Paginação dessas rotas: padrão **20**, máximo **100** (CA-07), mais apertado
-que o 50/200 das listas de J1–J3.
+**Região é a macrorregião do IBGE** (DF → Centro-Oeste); UF desconhecida cai em
+`--`. Cada linha diz quais fontes esperadas ainda faltam (`pendencias`); loja
+ativa sem lançamento aparece com zero e sem posição no ranking. A mediana usa
+só lojas ativas com todas as fontes esperadas lançadas.
+
+**Exportação sai do snapshot**, nunca do dado vivo: CSV e PDF mostram os mesmos
+números do dashboard, e exportar de novo muda só `exportado_em`
+([ADR-013](../docs/arquitetura/decisoes_adrs/0013-exportacao-de-snapshots.md)).
 
 Razão completa em
 [ADR-010](../docs/arquitetura/decisoes_adrs/0010-snapshots-de-agregados.md).
@@ -249,10 +276,14 @@ Os números dos ADRs deste repositório são locais e não correspondem
 automaticamente aos de `documentacao`.
 
 - [ADR-005](../docs/arquitetura/decisoes_adrs/0005-versionamento-de-fatores.md) - fatores imutáveis e versionados
-- [ADR-006](../docs/arquitetura/decisoes_adrs/0006-idempotencia-de-lancamentos.md) - idempotência dos lançamentos
+- [ADR-006](../docs/arquitetura/decisoes_adrs/0006-idempotencia-de-lancamentos.md) - idempotência dos lançamentos (substituído pelos ADR-012 e ADR-014)
 - [ADR-007](../docs/arquitetura/decisoes_adrs/0007-modelo-de-dados-multi-tenant.md) - isolamento entre empresas
 - [ADR-009](../docs/arquitetura/decisoes_adrs/0009-aritmetica-decimal-e-arredondamento.md) - aritmética decimal e arredondamento
 - [ADR-010](../docs/arquitetura/decisoes_adrs/0010-snapshots-de-agregados.md) - snapshots de agregados
+- [ADR-011](../docs/arquitetura/decisoes_adrs/0011-plano-custo-zero-e-render.md) - plano custo zero e operação no Render
+- [ADR-012](../docs/arquitetura/decisoes_adrs/0012-revisoes-de-lancamento.md) - revisões, correção e cancelamento
+- [ADR-013](../docs/arquitetura/decisoes_adrs/0013-exportacao-de-snapshots.md) - exportação CSV e PDF
+- [ADR-014](../docs/arquitetura/decisoes_adrs/0014-idempotencia-por-cabecalho.md) - idempotência por `Idempotency-Key`
 
 ## Dois detalhes que custam tempo quando esquecidos
 

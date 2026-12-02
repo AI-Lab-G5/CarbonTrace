@@ -70,7 +70,7 @@ function mockJourney(duplicate = false) {
   if (path.startsWith('/v1/unidades')) return { itens: [unitFixture], proximo_cursor: null };
   if (path.startsWith('/v1/fontes/versoes')) return { versao: 'v1', fatores: [factorFixture] };
   if (path.startsWith('/v1/fontes?')) return [factorFixture];
-  if (options?.method === 'PUT' || path.startsWith('/v1/consumos/c')) return recordFixture;
+  if ((options?.method === 'POST' && path === '/v1/consumos') || path.startsWith('/v1/consumos/c')) return recordFixture;
   return { itens: duplicate ? [recordFixture] : [], proximo_cursor: null };
  });
 }
@@ -102,7 +102,7 @@ test('salva decimal pela API, consulta fator versionado e reproduz cálculo orig
  mockJourney(); renderJornadas('/consumos'); await fillConsumption();
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
  expect(await screen.findByText('✓ Consumo salvo e consultado pela API.')).toBeVisible();
- expect(api).toHaveBeenCalledWith('/v1/consumos?somente_criar=true', 'token', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ unidade_id: 'u', competencia: '2025-10', fonte_id: 'eletricidade', quantidade: '1.5', unidade_medida: 'MWh' }) }));
+ expect(api).toHaveBeenCalledWith('/v1/consumos', 'token', expect.objectContaining({ method: 'POST', body: JSON.stringify({ unidade_id: 'u', competencia: '2025-10', fonte_id: 'eletricidade', quantidade: '1.5', unidade_medida: 'MWh' }) }));
  expect(screen.getByRole('region', { name: 'Resultado salvo' })).toHaveTextContent('57,750 kgCO₂e');
  expect(api).toHaveBeenCalledWith('/v1/fontes/versoes/v1', 'token', undefined);
  fireEvent.click(screen.getByRole('button', { name: 'Conferir cálculo original' }));
@@ -115,7 +115,7 @@ test('consumo duplicado mostra resultado original e não grava novamente', async
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
  expect(await screen.findByRole('alert')).toHaveTextContent('Este consumo já existe');
  expect(screen.getByRole('region', { name: 'Resultado salvo' })).toHaveTextContent('57,750');
- expect(api.mock.calls.some(c => c[2]?.method === 'PUT')).toBe(false);
+ expect(api.mock.calls.some(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toBe(false);
 });
 
 test('falha de consulta não afirma que a empresa não possui lojas e permite recuperar', async () => {
@@ -142,7 +142,7 @@ test('quantidade inválida recebe foco, explicação local e preserva o rascunho
  expect(quantity).toHaveAttribute('aria-invalid', 'true');
  expect(quantity).toHaveAccessibleDescription(/decimal não negativa/);
  expect(quantity).toHaveValue('-1');
- expect(api.mock.calls.some(c => c[2]?.method === 'PUT')).toBe(false);
+ expect(api.mock.calls.some(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toBe(false);
  fireEvent.change(quantity, { target: { value: '1,5' } });
  expect(quantity).not.toHaveAttribute('aria-invalid');
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
@@ -179,7 +179,7 @@ test('referência indisponível não transforma gravação confirmada em falha',
  api.mockImplementation(working);
  fireEvent.click(screen.getByRole('button', { name: 'Carregar referência novamente' }));
  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
- expect(api.mock.calls.filter(c => c[2]?.method === 'PUT')).toHaveLength(1);
+ expect(api.mock.calls.filter(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toHaveLength(1);
 });
 
 test('mantém resultado confirmado quando a consulta após salvar falha', async () => {
@@ -192,7 +192,7 @@ test('mantém resultado confirmado quando a consulta após salvar falha', async 
  fireEvent.click(screen.getByRole('button', { name: 'Salvar consumo' }));
  expect(await screen.findByText('Consumo salvo. Não foi possível atualizar a consulta; confira os consumos salvos antes de reenviar.')).toBeVisible();
  expect(screen.getByRole('region', { name: 'Resultado salvo' })).toHaveTextContent('57,750');
- expect(api.mock.calls.filter(c => c[2]?.method === 'PUT')).toHaveLength(1);
+ expect(api.mock.calls.filter(c => c[0] === '/v1/consumos' && c[2]?.method === 'POST')).toHaveLength(1);
 });
 
 test('rascunho de um usuário não aparece para outra conta', async () => {

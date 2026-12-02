@@ -21,6 +21,7 @@ from app.auth import Identidade, funcionario_atual
 from app.db import colecao_do_tenant
 from app.dominio.agregacao import TotalUnidade, comparar
 from app.dominio.numeros import para_decimal
+from app.dominio.regioes import regiao_do_filtro
 from app.models import (
     ComparacaoSaida,
     GeracaoSnapshot,
@@ -32,7 +33,12 @@ from app.models import (
     SnapshotResumo,
 )
 from app.services.paginacao import LIMITE_MAXIMO, LIMITE_PADRAO, fatiar
-from app.services.snapshots import COLECAO, SUBCOLECAO_UNIDADES, gerar
+from app.services.snapshots import (
+    COLECAO,
+    SUBCOLECAO_UNIDADES,
+    gerar,
+    linha_elegivel,
+)
 
 router = APIRouter(prefix="/v1", tags=["agregados"])
 
@@ -60,8 +66,6 @@ def _snapshot_de(doc_id: str, dados: dict) -> Snapshot:
         impressao_digital=dados["impressao_digital"],
         total_kg_co2e=para_decimal(dados["total_kg_co2e"], campo="total_kg_co2e"),
         unidades_no_total=dados["unidades_no_total"],
-        unidades_pendentes=dados.get("unidades_pendentes"),
-        regioes_disponiveis=dados.get("regioes_disponiveis"),
         por_regiao=[
             {
                 "regiao": r["regiao"],
@@ -81,6 +85,14 @@ def _snapshot_de(doc_id: str, dados: dict) -> Snapshot:
             }
             for e in dados.get("por_escopo", [])
         ],
+        # Campos do CP4; snapshot anterior sai com os padroes.
+        empresa_nome=(dados.get("empresa") or {}).get("nome"),
+        versoes_de_fator=dados.get("versoes_de_fator") or [],
+        tem_fator_preliminar=dados.get("tem_fator_preliminar", False),
+        # Nulos em snapshot que nao os registrou: o front mostra
+        # "completude indisponivel nesta versao".
+        unidades_pendentes=dados.get("unidades_pendentes"),
+        regioes_disponiveis=dados.get("regioes_disponiveis"),
     )
 
 
@@ -97,8 +109,11 @@ def _buscar(tenant_id: str, snapshot_id: str) -> dict:
 
 
 def _linha_de(dados: dict) -> LinhaUnidade:
+    # `.get` nos campos do CP4: snapshots gravados antes deles continuam
+    # legiveis, com os valores padrao, e nunca sao regravados.
     return LinhaUnidade(
         unidade_id=dados["unidade_id"],
+        codigo=dados.get("codigo"),
         unidade_nome=dados["unidade_nome"],
         regiao=dados["regiao"],
         emissao_kg_co2e=para_decimal(
@@ -106,6 +121,9 @@ def _linha_de(dados: dict) -> LinhaUnidade:
         ),
         fontes_lancadas=dados["fontes_lancadas"],
         unidade_ativa=dados["unidade_ativa"],
+        pendencias=dados.get("pendencias") or [],
+        parcial=dados.get("parcial", False),
+        coleta_completa=dados.get("coleta_completa", False),
         posicao=dados["posicao"],
         fontes_esperadas=dados.get("fontes_esperadas"),
         fontes_faltantes=dados.get("fontes_faltantes"),
@@ -193,8 +211,11 @@ def obter_snapshot(
 )
 def listar_unidades(
     snapshot_id: str,
-    regiao: str | None = Query(default=None, description="Filtra por UF"),
-    unidade_id: str | None = Query(default=None, min_length=1, description="ID exato no snapshot"),
+    regiao: str | None = Query(
+        default=None,
+        description="Macrorregiao do IBGE (qualquer caixa) ou UF, que e traduzida",
+    ),
+    unidade_id: str | None = Query(default=None, description="Uma unidade so"),
     limite: int = Query(default=LIMITE_PADRAO, ge=1, le=LIMITE_MAXIMO),
     cursor: str | None = Query(default=None),
     identidade: Identidade = Depends(funcionario_atual),
@@ -209,11 +230,13 @@ def listar_unidades(
         .collection(SUBCOLECAO_UNIDADES)
     )
     consulta = colecao
-    regiao_limpa = regiao.strip().upper() if regiao else ""
-    if unidade_id is not None:
-        consulta = consulta.where(filter=FieldFilter("unidade_id", "==", unidade_id))
-    if regiao_limpa:
-        consulta = consulta.where(filter=FieldFilter("regiao", "==", regiao_limpa))
+    regiao_filtro = regiao_do_filtro(regiao)
+    if regiao_filtro:
+        consulta = consulta.where(filter=FieldFilter("regiao", "==", regiao_filtro))
+    if unidade_id and unidade_id.strip():
+        consulta = consulta.where(
+            filter=FieldFilter("unidade_id", "==", unidade_id.strip())
+        )
 
     documentos, proximo = fatiar(colecao, consulta, cursor, limite)
     itens = [_linha_de(d.to_dict()) for d in documentos]
@@ -231,7 +254,8 @@ def listar_unidades(
     response_model=ComparacaoSaida,
     summary="Ranking e desvio contra a mediana (CA-06)",
     description=(
-        "Elegivel: unidade ativa com coleta e sem fonte esperada faltante. "
+        "Elegivel: unidade ativa com todas as fontes esperadas lancadas "
+        "(`coleta_completa`). Empate no ranking: pelo codigo da unidade. "
         "Alerta so quando o desvio absoluto passa de 50%, com no minimo "
         "3 elegiveis e mediana positiva; exatamente +/-50% nao alerta. "
         "Fora disso, `disponivel: false` com o motivo."
@@ -250,24 +274,21 @@ def obter_comparacao(
         .stream()
     )
 
-    # Versões antigas não têm dados de completude. Preserva-se a
-    # elegibilidade anterior nesses casos e nas lojas sem configuração.
-    elegiveis = []
-    for doc in linhas:
-        d = doc.to_dict()
-        if d["unidade_ativa"] and d["fontes_lancadas"] > 0 and not d.get("fontes_faltantes"):
-            elegiveis.append(
-                TotalUnidade(
-                    unidade_id=d["unidade_id"],
-                    unidade_nome=d["unidade_nome"],
-                    regiao=d["regiao"],
-                    emissao_kg_co2e=para_decimal(
-                        d["emissao_kg_co2e"], campo="emissao_kg_co2e"
-                    ),
-                    fontes_lancadas=d["fontes_lancadas"],
-                    unidade_ativa=True,
-                )
-            )
+    elegiveis = [
+        TotalUnidade(
+            unidade_id=d["unidade_id"],
+            unidade_nome=d["unidade_nome"],
+            regiao=d["regiao"],
+            emissao_kg_co2e=para_decimal(
+                d["emissao_kg_co2e"], campo="emissao_kg_co2e"
+            ),
+            fontes_lancadas=d["fontes_lancadas"],
+            unidade_ativa=True,
+            codigo=d.get("codigo"),
+        )
+        for d in (doc.to_dict() for doc in linhas)
+        if linha_elegivel(d)
+    ]
 
     comparacao = comparar(elegiveis)
 
@@ -281,6 +302,7 @@ def obter_comparacao(
         linhas=[
             LinhaComparacaoSaida(
                 unidade_id=linha.unidade_id,
+                codigo=linha.codigo,
                 unidade_nome=linha.unidade_nome,
                 emissao_kg_co2e=linha.emissao_kg_co2e,
                 desvio_percentual=linha.desvio_percentual,
@@ -288,6 +310,79 @@ def obter_comparacao(
             )
             for linha in comparacao.linhas
         ],
+    )
+
+
+# --------------------------------------------------------------------
+# Exportacao (J5) -- sai do snapshot, nunca do dado vivo
+# --------------------------------------------------------------------
+
+
+def _relatorio(tenant_id: str, snapshot_id: str):
+    from app.services.exportacao import carregar
+
+    relatorio = carregar(tenant_id, snapshot_id)
+    if relatorio is None:
+        raise HTTPException(status_code=404, detail="Snapshot nao encontrado.")
+    return relatorio
+
+
+def _anexo(nome: str) -> dict:
+    return {"Content-Disposition": f'attachment; filename="{nome}"'}
+
+
+@router.get(
+    "/snapshots/{snapshot_id}/exportar.csv",
+    summary="Exporta o snapshot em CSV",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {}}}},
+    description=(
+        "Uma tabela so, com a coluna `secao` (snapshot, regiao, escopo, "
+        "unidade, item). Virgula, ponto decimal, UTF-8. Sai do snapshot "
+        "gravado: exportar de novo da o mesmo arquivo, a menos de "
+        "`exportado_em`."
+    ),
+)
+def exportar_csv(
+    snapshot_id: str,
+    identidade: Identidade = Depends(funcionario_atual),
+) -> Response:
+    from app.services.autoria import agora
+    from app.services.exportacao import gerar_csv, nome_do_arquivo
+
+    relatorio = _relatorio(identidade.tenant_id, snapshot_id)
+    return Response(
+        content=gerar_csv(relatorio, exportado_em=agora()),
+        media_type="text/csv; charset=utf-8",
+        headers=_anexo(nome_do_arquivo(relatorio, "csv")),
+    )
+
+
+@router.get(
+    "/snapshots/{snapshot_id}/exportar.pdf",
+    summary="Exporta o snapshot em PDF",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+    description=(
+        "Relatorio com totais, unidades e pendencias, comparacao com a "
+        "mediana, lancamentos, metodologia, aviso de fator preliminar e "
+        "aviso de que nao e certificacao. Mesmos numeros do CSV e do "
+        "dashboard, lidos do snapshot gravado."
+    ),
+)
+def exportar_pdf(
+    snapshot_id: str,
+    identidade: Identidade = Depends(funcionario_atual),
+) -> Response:
+    from app.services.autoria import agora
+    from app.services.exportacao import nome_do_arquivo
+    from app.services.relatorio_pdf import gerar_pdf
+
+    relatorio = _relatorio(identidade.tenant_id, snapshot_id)
+    return Response(
+        content=gerar_pdf(relatorio, exportado_em=agora()),
+        media_type="application/pdf",
+        headers=_anexo(nome_do_arquivo(relatorio, "pdf")),
     )
 
 

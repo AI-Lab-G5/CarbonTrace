@@ -38,9 +38,9 @@ Este documento consolida o contrato HTTP e as regras de negócio da Jornada 4 (D
 | --- | --- | --- |
 | **Competência** | `POST /v1/snapshots` (body), `GET /v1/agregados?competencia=`, `GET /v1/snapshots?competencia=` | `AAAA-MM` (ex.: `2026-10`). Ao trocar competência no frontend, limpar `snapshot_id` selecionado. |
 | **Snapshot** | Path `{snapshot_id}` em `/v1/snapshots/{id}`, `/unidades` e `/comparacao` | `{AAAA-MM}_v{NNN}` (ex.: `2026-10_v001`). Permite consultar tanto a versão vigente quanto versões históricas preservadas. |
-| **Região** | `GET /v1/snapshots/{id}/unidades?regiao=SP` + totais pré-agregados em `snapshot.por_regiao` | Sigla da UF em 2 letras maiúsculas (normalizada no servidor via `.strip().upper()`), ou `"--"` para unidades sem região. |
+| **Região** | `GET /v1/snapshots/{id}/unidades?regiao=Sudeste` + totais pré-agregados em `snapshot.por_regiao` | Macrorregião do IBGE (`Norte`, `Nordeste`, `Centro-Oeste`, `Sudeste`, `Sul`) desde o CP4 (#48), ou `"--"` para unidades sem região. O filtro aceita o nome em qualquer caixa ou a UF, que é traduzida (`?regiao=SP` → Sudeste). |
 | **Escopo** | Totais pré-agregados em `snapshot.por_escopo` (`"1"` ou `"2"`) | Escopo 1 (emissões diretas: diesel, gasolina, GLP) e Escopo 2 (eletricidade). O frontend filtra/destaca o recorte a partir de `por_escopo` sem recalcular consumos brutos. |
-| **Unidade** | Linhas em `GET /v1/snapshots/{id}/unidades` e detalhe individual em `GET /v1/unidades/{unidade_id}` | Use `unidade_id` na consulta do snapshot. Cada linha traz `unidade_id`, `unidade_nome`, `regiao`, `emissao_kg_co2e`, `fontes_lancadas`, `unidade_ativa`, `posicao`. |
+| **Unidade** | Linhas em `GET /v1/snapshots/{id}/unidades` e detalhe individual em `GET /v1/unidades/{unidade_id}` | Cada linha traz `unidade_id`, `unidade_nome`, `regiao`, `emissao_kg_co2e`, `fontes_lancadas`, `unidade_ativa`, `posicao`. |
 
 ### Paginação por cursor (padrão 20 / máximo 100)
 
@@ -62,9 +62,9 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
 
 ## 4. Região e tratamento explícito de unidade sem região
 
-1. **Origem da região:** no modelo atual, a região de cada lançamento é obtida do campo `uf` do cadastro da unidade (`tenants/{tenantId}/unidades/{unidadeId}`), normalizado com `.strip().upper()` (2 letras maiúsculas, ex.: `SP`, `RJ`, `MG`).
+1. **Origem da região:** a região é a **macrorregião do IBGE** correspondente ao campo `uf` do cadastro da unidade (`tenants/{tenantId}/unidades/{unidadeId}`) — ex.: `SP` → `Sudeste`, `DF` → `Centro-Oeste`. *Atualizado no CP4 (#48, CA-04); no CP3 a região era a própria UF.*
 2. **Preservação no snapshot:** no momento de `POST /v1/snapshots`, a região resolvida é gravada de forma **imutável** tanto no agregado `por_regiao` do documento do snapshot quanto em cada documento da subcoleção `snapshots/{snapshot_id}/unidades/{unidade_id}`. Alterações futuras no cadastro da unidade não alteram snapshots já publicados.
-3. **Unidade sem região (tratamento explícito):** se uma unidade tiver `uf` ausente, `null` ou vazia/espaços no momento da geração, ela **não é excluída** do total da rede nem das linhas do snapshot. Ela recebe o marcador explícito **`"--"`**:
+3. **Unidade sem região (tratamento explícito):** se uma unidade tiver `uf` ausente, `null`, vazia/espaços ou desconhecida no momento da geração, ela **não é excluída** do total da rede nem das linhas do snapshot. Ela recebe o marcador explícito **`"--"`**:
    - aparece em `por_regiao` com `"regiao": "--"`;
    - aparece em `/unidades` com `"regiao": "--"` e pode ser filtrada via `?regiao=--`;
    - deve ser exibida pelo frontend como pendência cadastral ("Sem região / UF pendente").
@@ -76,7 +76,7 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
 ### Ranking e mediana (`GET /v1/snapshots/{snapshot_id}/comparacao`)
 
 - **Abrangência:** calculado sobre **todas as unidades elegíveis do snapshot** (nunca apenas sobre a página atual de `/unidades`).
-- **Critério de elegibilidade no CP3:** unidade ativa com coleta e sem fonte esperada faltante. Snapshots antigos ou unidades sem configuração de fontes mantêm a regra anterior de unidade ativa com pelo menos uma fonte lançada.
+- **Critério de elegibilidade no CP3:** unidade com `unidade_ativa == true` e `fontes_lancadas > 0`.
 - **Regras de disponibilidade (`disponivel`):**
   - Requer no mínimo **3 unidades elegíveis** e **mediana > 0**.
   - Quando não atendido, retorna `200` com `disponivel: false` e `motivo` descritivo (não é erro HTTP).
@@ -88,6 +88,7 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
   - Competência sem snapshot gerado (`404` em `GET /v1/agregados` com orientação para gerar via `POST /v1/snapshots`);
   - Unidades sem UF cadastrada marcadas explicitamente com `"regiao": "--"`;
   - Unidades com `fontes_lancadas == 0` (excluídas da elegibilidade de comparação).
+- **Pendência do CP3 fechada no CP4 (#48):** o cadastro tem `fontes_esperadas`; cada linha de `/unidades` traz `pendencias`, `parcial` e `coleta_completa`, e a mediana usa só unidades ativas com coleta completa. Ver [ADR-010](../arquitetura/decisoes_adrs/0010-snapshots-de-agregados.md) (atualizações do CP4) e [ADR-013](../arquitetura/decisoes_adrs/0013-exportacao-de-snapshots.md).
 
 ---
 
@@ -97,22 +98,25 @@ Aplica-se a `GET /v1/snapshots` e `GET /v1/snapshots/{snapshot_id}/unidades`:
 - Testes automatizados: [backend/tests/test_api_snapshots.py](../../backend/tests/test_api_snapshots.py), [backend/tests/test_dominio_agregacao.py](../../backend/tests/test_dominio_agregacao.py).
 - Contrato OpenAPI sincronizado e validado pelo CI (`lint`): [docs/api/openapi.yaml](openapi.yaml).
 
-## Extensões de completude e filtro por unidade
+## Extensões de completude e filtro por unidade (#55, conciliadas com a #48)
 
 `GET /v1/snapshots/{id}/unidades` aceita `unidade_id` exato em conjunto
 com `regiao`. O filtro é aplicado antes da paginação. Os totais e a
 mediana continuam representando o snapshot inteiro.
 
-Snapshots novos preservam `fontes_esperadas` do cadastro no momento da
-geração e `fontes_faltantes` por unidade ativa. Uma coleta registrada
-com valor zero conta como coleta. Unidades ativas com fontes esperadas
-e sem lançamento também aparecem, sem posição no ranking, e não
-alteram os totais. `unidades_pendentes` resume as unidades com faltas
-e `regioes_disponiveis` inclui UFs com pendências mesmo sem totais.
-Os campos novos ficam nulos em snapshots antigos que não os registraram.
-Alterar a configuração pode gerar outra versão para a mesma competência.
+Snapshots novos preservam, por unidade, `fontes_esperadas` (do cadastro no
+momento da geração) e `fontes_faltantes` (as `pendencias` de unidade ativa;
+lista vazia para unidade desativada). Uma coleta registrada com valor zero
+conta como coleta. Unidades ativas com fontes esperadas e sem lançamento
+aparecem no fim da lista, **sem posição no ranking** (`posicao: null`), e não
+alteram os totais. No snapshot, `unidades_pendentes` conta as unidades ativas
+com faltas e `regioes_disponiveis` lista as regiões presentes nas linhas,
+inclusive as que só têm pendências.
 
-`PUT /v1/consumos?somente_criar=true` retorna 409 se já tiver um
-lançamento na mesma unidade, fonte e competência. A criação usa a
-precondição de inexistência do documento no Firestore. O modo padrão
-do endpoint continua compatível com as integrações existentes.
+Os campos acima ficam nulos em snapshots gerados antes deles. Alterar as
+fontes esperadas gera outra versão para a mesma competência.
+
+**Lançamento sem sobrescrita:** o `PUT /v1/consumos?somente_criar=true`
+introduzido no #55 foi substituído pelo `POST /v1/consumos` da #48 (CA-03),
+que tem o mesmo efeito — cria a revisão 1 ou devolve 409 se a combinação
+unidade/competência/fonte já existe — e é o que o frontend passou a usar.

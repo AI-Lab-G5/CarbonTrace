@@ -215,7 +215,7 @@ export function useJornadas(user: User, expired: () => void) {
       if (existing.proximo_cursor) throw new Error('Consulta incompleta: confira os registros antes de salvar.');
       const previous = existing.itens.find(c => c.fonte_id === source);
       if (previous) { await show(previous.id); throw new Error('Este consumo já existe. Consulte o resultado salvo; a API ainda não oferece correção com histórico.'); }
-      const saved = await api<Consumo>('/v1/consumos?somente_criar=true', { method: 'PUT', body: JSON.stringify({ unidade_id: unit, competencia: period, fonte_id: source, quantidade, unidade_medida: measure }) });
+      const saved = await api<Consumo>('/v1/consumos', { method: 'POST', body: JSON.stringify({ unidade_id: unit, competencia: period, fonte_id: source, quantidade, unidade_medida: measure }) });
       setSavedId(saved.id); setFactor(null); setFactorError(''); setResult(saved); setLoading(true); setReload(r => r + 1);
       writeDraft(user.uid, 'consumption', {}); setDraftRestored(false);
       try { await show(saved.id); setMessage('Consumo salvo e consultado pela API.'); }

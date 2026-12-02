@@ -1,6 +1,6 @@
 # ADR-010 — Snapshots de agregados: quando são produzidos e como o reenvio não duplica
 
-**Status:** Aceito · **Data:** 2026-11-11 · **Autor:** Backend
+**Status:** Aceito, com atualizações do CP4 (ver fim) · **Data:** 2026-11-11 · **Autor:** Backend
 
 Decisão tomada para a Jornada 4 (issue #35, CA-03). O critério pede, em letra,
 que esteja documentado **quando os agregados são produzidos** e **como
@@ -76,7 +76,7 @@ A **posição no ranking vai gravada** em cada linha. A ordem não pode depender
 de quem leu nem de como paginou: duas telas abertas lado a lado têm de mostrar
 a mesma coisa.
 
-**5. Região = UF (decisão formalizada na #34).**
+**5. Região = UF (decisão formalizada na #34; substituída no CP4 — ver o fim).**
 
 Conforme alinhamento do Tech Lead ([contrato integrado de J4](../../api/contrato-j4.md), issue #34), a região no snapshot é derivada da **UF** da unidade (2 letras maiúsculas), preservada imutavelmente no momento da geração em `por_regiao` e nas linhas de `unidades/{unidade_id}`. Trocar a fonte da região no futuro mexe só em quem monta o `Lancamento` em `services/snapshots.py` — o domínio recebe a região pronta e não sabe de onde veio.
 
@@ -119,3 +119,17 @@ do CP3 porque o plano é custo zero e o agendamento é entrega de infraestrutura
 
 **Recalcular na leitura com cache.** Junta o pior dos dois: continua sem
 histórico publicado, e acrescenta invalidação de cache para errar.
+
+## Atualizações do CP4 (#48, 2026-11-30)
+
+- **Região = macrorregião do IBGE** (item 5 substituído): DF → Centro-Oeste.
+  UF desconhecida continua em `--`. `?regiao=` aceita o nome em qualquer
+  caixa ou a UF, que é traduzida.
+- **Limitação de elegibilidade fechada.** O cadastro agora tem
+  `fontes_esperadas`; elegível = ativa e com coleta completa. Unidade ativa
+  sem lançamento aparece com zero e pendências; cancelado não entra.
+  Snapshots anteriores ao CP4 mantêm a regra com que foram publicados.
+- **Linhas por unidade gravadas com id = posição** (`0001`…): a paginação por
+  cursor ordena pelo id, e com o id da unidade a página 1 não era o topo do
+  ranking. Empate desempata pelo código da unidade.
+- Itens detalhados e exportação: ver [ADR-013](0013-exportacao-de-snapshots.md).
