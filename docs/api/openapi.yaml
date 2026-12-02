@@ -99,7 +99,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
     post:
       tags:
       - unidades
@@ -138,7 +138,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/unidades/{unidade_id}:
     get:
       tags:
@@ -170,7 +170,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
     patch:
       tags:
       - unidades
@@ -210,7 +210,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/fontes:
     get:
       tags:
@@ -253,7 +253,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/fontes/versoes:
     get:
       tags:
@@ -273,7 +273,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
       security:
       - HTTPBearer: []
   /v1/fontes/versoes/{versao}:
@@ -307,7 +307,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/consumos:
     get:
       tags:
@@ -368,7 +368,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
     post:
       tags:
       - consumos
@@ -413,7 +413,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/consumos/{consumo_id}:
     get:
       tags:
@@ -445,7 +445,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/consumos/{consumo_id}/revisoes:
     get:
       tags:
@@ -497,7 +497,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/consumos/{consumo_id}/corrigir:
     post:
       tags:
@@ -549,7 +549,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/consumos/{consumo_id}/cancelar:
     post:
       tags:
@@ -601,7 +601,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/consumos/{consumo_id}/recalculo:
     post:
       tags:
@@ -650,7 +650,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/consolidado:
     get:
       tags:
@@ -688,7 +688,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/onboarding/resgate:
     post:
       tags:
@@ -716,7 +716,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
       security:
       - HTTPBearer: []
   /v1/onboarding/acesso:
@@ -734,7 +734,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
       security:
       - HTTPBearer: []
   /v1/snapshots:
@@ -771,7 +771,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
     get:
       tags:
       - agregados
@@ -821,7 +821,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/snapshots/{snapshot_id}:
     get:
       tags:
@@ -853,7 +853,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/snapshots/{snapshot_id}/unidades:
     get:
       tags:
@@ -924,7 +924,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/snapshots/{snapshot_id}/comparacao:
     get:
       tags:
@@ -961,7 +961,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/snapshots/{snapshot_id}/exportar.csv:
     get:
       tags:
@@ -994,7 +994,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/snapshots/{snapshot_id}/exportar.pdf:
     get:
       tags:
@@ -1027,7 +1027,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/agregados:
     get:
       tags:
@@ -1064,7 +1064,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
   /v1/empresas:
     post:
       tags:
@@ -1095,7 +1095,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
       security:
       - HTTPBearer: []
   /v1/empresas/{codigo}:
@@ -1132,7 +1132,7 @@ paths:
         '401':
           description: Token ausente, inválido ou expirado
         '403':
-          description: Usuário sem acesso ao tenant
+          description: Usuário sem acesso ao tenant solicitado
 components:
   schemas:
     CancelamentoEntrada:
