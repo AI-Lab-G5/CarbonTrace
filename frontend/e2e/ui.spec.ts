@@ -12,9 +12,17 @@ async function setupApi(page: Page) {
   });
   const state = {
     units: [{ id: 'u', nome: 'Loja Centro', cidade: 'Brasília', uf: 'DF' }],
-    records: [] as Record<string, string>[],
+    records: [] as (Record<string, string | number> & { id: string })[],
     unavailable: false,
+    snapshotGate: null as Promise<void> | null,
+    exportUnavailable: false,
   };
+  const snapshotId = '2025-10_v001';
+  const snapshot = { id: snapshotId, competencia: '2025-10', versao: 1, total_kg_co2e: '57.750', unidades_pendentes: 0,
+    regioes_disponiveis: ['Centro-Oeste'], por_regiao: [{ regiao: 'Centro-Oeste', emissao_kg_co2e: '57.750' }],
+    por_escopo: [{ escopo: '2', emissao_kg_co2e: '57.750' }] };
+  const snapshotUnit = { unidade_id: 'u', unidade_nome: 'Loja Centro', regiao: 'Centro-Oeste', emissao_kg_co2e: '57.750',
+    fontes_lancadas: 1, unidade_ativa: true, posicao: 1, fontes_esperadas: ['eletricidade'], fontes_faltantes: [] };
   const factor = { fonte_id: 'eletricidade', nome: 'Eletricidade', unidades_aceitas: ['kWh', 'MWh'], unidade_base: 'kWh', kg_co2e_por_unidade: '0.0385', teto_mensal: '999999', fonte_referencia: 'Referência do fator original', status: 'preliminar' };
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
@@ -30,15 +38,41 @@ async function setupApi(page: Page) {
         const created = { id: `u-${state.units.length}`, ...route.request().postDataJSON() };
         state.units.push(created); response = created;
       } else response = paginate(state.units);
-    } else if (path.startsWith('/v1/unidades/')) response = state.units.find(u => u.id === path.split('/').at(-1));
+    } else if (path.startsWith('/v1/unidades/')) {
+      const unit = state.units.find(u => u.id === path.split('/').at(-1));
+      if (method === 'PATCH') Object.assign(unit!, route.request().postDataJSON());
+      response = unit;
+    }
     else if (path.startsWith('/v1/fontes/versoes')) response = { versao: 'v1', fatores: [factor], status: 'preliminar', vigencia_inicio: '2025-01' };
     else if (path === '/v1/fontes') response = [factor];
     else if (path === '/v1/consumos' && method === 'POST') {
       const input = route.request().postDataJSON();
-      const saved = { id: 'c', unidade_id: input.unidade_id, competencia: input.competencia, fonte_id: input.fonte_id, quantidade_informada: input.quantidade, unidade_informada: input.unidade_medida, quantidade_convertida: '1500', unidade_base: 'kWh', fator_versao: 'v1', fator_valor: '0.0385', emissao_kg_co2e: '57.750', escopo: '2' };
+      const saved = { id: 'c', unidade_id: input.unidade_id, competencia: input.competencia, fonte_id: input.fonte_id, quantidade_informada: input.quantidade, unidade_informada: input.unidade_medida, quantidade_convertida: '1500', unidade_base: 'kWh', fator_versao: 'v1', fator_valor: '0.0385', emissao_kg_co2e: '57.750', escopo: '2', revisao_atual: 1, status: 'ativo' };
       state.records.push(saved); response = saved;
     } else if (path === '/v1/consumos') response = paginate(state.records.filter(c => (!url.searchParams.has('unidade_id') || c.unidade_id === url.searchParams.get('unidade_id')) && (!url.searchParams.has('competencia') || c.competencia === url.searchParams.get('competencia'))));
+    else if (path.endsWith('/revisoes')) response = paginate(state.records.map(c => ({
+      ...c, revisao: 1, tipo: 'criacao', registrado_por_uid: 'ui-user', registrado_em: '2026-01-01T12:00:00Z',
+    })));
     else if (path.startsWith('/v1/consumos/')) response = state.records[0];
+    else if (path === '/v1/snapshots') response = method === 'POST' ? { criado: true, snapshot } : paginate([snapshot]);
+    else if (path === '/v1/agregados' || path === `/v1/snapshots/${snapshotId}`) {
+      if (state.snapshotGate) await state.snapshotGate;
+      response = snapshot;
+    } else if (path === `/v1/snapshots/${snapshotId}/unidades`) response = paginate([snapshotUnit]);
+    else if (path === `/v1/snapshots/${snapshotId}/comparacao`) response = {
+      disponivel: false, motivo: 'Menos de três unidades elegíveis', mediana_kg_co2e: '0', elegiveis: 1, linhas: [],
+    };
+    else if (path.startsWith(`/v1/snapshots/${snapshotId}/exportar.`)) {
+      const pdf = path.endsWith('.pdf');
+      if (state.exportUnavailable) {
+        await route.fulfill({ status: 503, json: {} });
+      } else {
+        expect(route.request().headers().authorization).toBe(`Bearer ${idToken}`);
+        await route.fulfill({ contentType: pdf ? 'application/pdf' : 'text/csv',
+          body: pdf ? '%PDF-1.7' : `snapshot_id;emissao\n${snapshotId};57.750` });
+      }
+      return;
+    }
     await route.fulfill({ json: response });
   });
   return state;
@@ -97,7 +131,7 @@ test('rotas protegidas, histórico, rascunho, cálculo e layout responsivo', asy
   await expect(page.locator('.collection-steps [aria-current="step"]')).toHaveCount(1);
   await page.getByRole('link', { name: 'CarbonTrace — início' }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: /Conheça o impacto/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^CarbonTrace$/ })).toBeVisible();
   await page.getByRole('button', { name: 'Abrir menu' }).click();
   await page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: /Abrir meu painel/ }).click();
   await expect(page.getByRole('heading', { name: 'Unidades da empresa' })).toBeVisible();
@@ -144,16 +178,13 @@ test('início público, fotos da equipe, efeitos, menu mobile e cadastro separad
   const apiRequests: string[] = [];
   await page.route('**/api/**', async route => { apiRequests.push(route.request().url()); await route.abort(); });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: /Conheça o impacto/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^CarbonTrace$/ })).toBeVisible();
   await expect(page.getByLabel('E-mail')).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
-  await page.getByRole('button', { name: 'Pausar efeitos' }).click();
-  await expect(page.getByRole('button', { name: 'Retomar efeitos' })).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.locator('.planet-sphere').evaluate(el => getComputedStyle(el).animationPlayState)).toBe('paused');
-  await page.getByRole('button', { name: 'Retomar efeitos' }).click();
+  await expect(page.locator('.hero-topography[aria-hidden="true"] canvas')).toBeVisible();
   await page.getByRole('link', { name: 'Equipe', exact: true }).click();
   await expect(page).toHaveURL(/\/#equipe$/);
-  await expect(page.getByRole('heading', { name: /Pessoas por trás/ })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: /Quem constrói o CarbonTrace/ })).toBeInViewport();
   for (const [name, login] of [['Thomas Augusto', 'Thomas4ugust0'], ['Luís Davi', 'pontesluis'], ['Heitor Monteiro', 'heitormontt'], ['Felipe C. Duque', 'felipecduque7'], ['Felipe Moreira', 'Bipelipe']]) {
     const link = page.getByRole('link', { name: `${name} no GitHub (abre em nova aba)` });
     await expect(link).toHaveAttribute('href', `https://github.com/${login}`);
@@ -174,8 +205,13 @@ test('início público, fotos da equipe, efeitos, menu mobile e cadastro separad
   await expect(page.getByRole('heading', { name: /Um caminho simples/ })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  expect(await page.locator('.planet-sphere').evaluate(el => getComputedStyle(el).animationName)).toBe('none');
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  expect(await page.locator('.hero-topography-canvas').evaluate(async element => {
+    const canvas = element as HTMLCanvasElement;
+    const first = canvas.toDataURL();
+    for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+    return first === canvas.toDataURL();
+  })).toBe(true);
   await expect.poll(() => page.evaluate(() => { window.scrollTo({ top: 0, behavior: 'instant' }); return window.scrollY; })).toBe(0);
   await page.screenshot({ path: testInfo.outputPath('inicio-mobile.png'), fullPage: true, animations: 'disabled' });
   await page.getByRole('link', { name: /Primeiro acesso/ }).click();
@@ -201,7 +237,7 @@ test('validação local e rascunho sobrevivem à recarga sem repetir gravações
   await page.setViewportSize({ width: 390, height: 844 });
   await setupApi(page); await login(page);
   const writes: string[] = [];
-  page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/v1/consumos') writes.push(request.url()); });
+  page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/v1/consumos')) writes.push(request.url()); });
   await page.getByLabel('Loja', { exact: true }).selectOption('u');
   await page.getByLabel('Competência').fill('2025-10');
   await page.getByLabel('Fonte', { exact: true }).selectOption('eletricidade');
@@ -283,4 +319,62 @@ test('dashboard exige sessão e só consulta uma competência selecionada', asyn
  await page.getByRole('button',{name:'Sair',exact:true}).click();
  await expect(page).toHaveURL(/\/entrar$/);
  await expect(page.getByRole('heading',{name:'Dashboard da rede'})).toHaveCount(0);
+});
+
+test('dashboard autenticado preserva recorte com cold start e recupera exportação', async ({ page }) => {
+  const state = await setupApi(page);
+  const gate = Promise.withResolvers<void>();
+  state.snapshotGate = gate.promise;
+  await login(page, '/dashboard');
+  await page.getByLabel('Competência').fill('2025-10');
+  await expect(page.getByText(/primeira conexão pode levar cerca de um minuto/)).toBeVisible();
+  gate.resolve();
+  state.snapshotGate = null;
+  await expect(page.getByText('Total do recorte').locator('..')).toContainText('57,750');
+  await page.getByLabel('Snapshot', { exact: true }).selectOption('2025-10_v001');
+  await page.getByLabel('Região').selectOption('Centro-Oeste');
+  await page.getByRole('button', { name: 'Filtrar unidade Loja Centro' }).click();
+  await page.reload();
+  await expect(page.getByLabel('Região')).toHaveValue('Centro-Oeste');
+  await expect(page.getByRole('button', { name: 'Limpar filtro de unidade' })).toBeVisible();
+  state.exportUnavailable = true;
+  await page.getByRole('button', { name: 'Exportar CSV' }).click();
+  await expect(page.getByRole('alert')).toContainText('Não foi possível exportar CSV');
+  state.exportUnavailable = false;
+  const csv = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Tentar novamente', exact: true }).click();
+  expect((await csv).suggestedFilename()).toBe('carbontrace-2025-10_v001.csv');
+  const pdf = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Exportar PDF' }).click();
+  expect((await pdf).suggestedFilename()).toBe('carbontrace-2025-10_v001.pdf');
+  await expect(page.getByLabel('Snapshot', { exact: true })).toHaveValue('2025-10_v001');
+  await expect(page.getByLabel('Região')).toHaveValue('Centro-Oeste');
+  await page.getByRole('button', { name: 'Exportar PDF' }).hover();
+  await expect(page.getByRole('button', { name: 'Exportar PDF' })).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.mouse.move(0, 0);
+  await expect.poll(() => page.evaluate(() => { window.scrollTo({ top: 0, behavior: 'instant' }); return window.scrollY; })).toBe(0);
+  await expect(page).toHaveScreenshot('dashboard-cp4-desktop.png', { fullPage: true, animations: 'disabled', maxDiffPixelRatio: 0.015 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect.poll(() => page.evaluate(() => { window.scrollTo({ top: 0, behavior: 'instant' }); return window.scrollY; })).toBe(0);
+  await expect(page).toHaveScreenshot('dashboard-cp4-mobile.png', { fullPage: true, animations: 'disabled', maxDiffPixelRatio: 0.015 });
+});
+
+test('modal de desativação mantém o foco e volta ao acionador com Escape', async ({ page }) => {
+  await setupApi(page);
+  await login(page, '/unidades');
+  const trigger = page.getByRole('button', { name: 'Desativar unidade' });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Desativar Loja Centro?' });
+  await expect(dialog.getByRole('button', { name: 'Voltar' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Confirmar desativação' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('button', { name: 'Confirmar desativação' }).click();
+  await expect(page.getByRole('heading', { name: 'Loja Centro' })).toBeFocused();
+  await expect(page.getByText('Unidade desativada', { exact: true })).toBeVisible();
 });

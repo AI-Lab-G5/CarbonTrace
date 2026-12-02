@@ -92,6 +92,7 @@
 }
 
 .btn.ghost:hover:not(:disabled) {
+  background: transparent;
   color: var(--text);
   border-color: var(--muted);
 }
@@ -446,3 +447,15 @@ input, select, .form-feedback { scroll-margin-block: 100px 2rem; }
 .google-button-icon { display: grid; place-items: center; width: 24px; height: 24px; flex-shrink: 0; background: #fff; border-radius: 50%; }
 .google-button-icon img { display: block; }
 @media (max-width: 400px) { .auth-card .grid { grid-template-columns: minmax(0, 1fr); } }
+
+.action-dialog {
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  margin: auto;
+  overflow: auto;
+  color: var(--text);
+}
+.action-dialog::backdrop { background: rgb(0 0 0 / 75%); }
+.action-dialog .btn { margin-block-start: 0.75rem; }
+.action-dialog textarea { width: 100%; min-height: 5rem; resize: vertical; }
+.status-icon { margin-inline-end: 0.35em; vertical-align: -0.15em; }

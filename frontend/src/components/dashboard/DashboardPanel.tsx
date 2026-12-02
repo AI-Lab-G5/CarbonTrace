@@ -1,4 +1,5 @@
 import { formatDecimal } from '@/utils/decimal';
+import { StatusIcon } from '@/components/StatusIcon';
 import { FormFeedback } from '@/components/FormFeedback';
 import './dashboard.css';
 
@@ -30,11 +31,11 @@ function Totals({title, rows}: {title:string; rows:AmountRow[]}) {
 export function DashboardPanel({state, retry, summaryOnly = false}: {state:DashboardState; retry:()=>void; summaryOnly?: boolean}) {
   if(state.kind === 'loading') return <p role="status"><span className="spinner small-spinner" aria-hidden="true"/> Preparando o consolidado. A primeira conexão pode levar cerca de um minuto.</p>;
   if(state.kind === 'error') return <FormFeedback message={state.message} retry={retry}/>;
-  if(state.kind === 'empty') return <p role="status">Nenhum consolidado encontrado para este recorte. Escolha outra competência ou ajuste os filtros.</p>;
-  if(state.kind === 'unavailable') return <p role="status">Comparação indisponível: {state.reason}</p>;
+  if(state.kind === 'empty') return <p role="status"><StatusIcon/>Nenhum consolidado encontrado para este recorte. Escolha outra competência ou ajuste os filtros.</p>;
+  if(state.kind === 'unavailable') return <p role="status"><StatusIcon/>Comparação indisponível: {state.reason}</p>;
   const {data} = state;
   return <div className="dashboard-panel">
-    <p className="feedback" role="status"><StatusIcon/>{data.partial === true ? 'Resultado parcial' : 'Resultado disponível'} — {data.coverage}</p>
+    <p className="feedback" role="status"><StatusIcon kind={data.partial ? 'warning' : 'info'}/>{data.partial === true ? 'Resultado parcial' : 'Resultado disponível'} — {data.coverage}</p>
     <p>{data.context}</p>
     <dl className="dashboard-summary"><div><dt>Total do recorte</dt><dd><Amount value={data.total}/></dd></div><div><dt>Mediana</dt><dd>{data.median === null ? `Indisponível: ${data.medianReason || 'base insuficiente para comparação'}` : <Amount value={data.median}/>}</dd></div></dl>
     <div className="dashboard-breakdown"><Totals title="Por escopo" rows={data.scopes}/><Totals title="Por região" rows={data.regions}/><Totals title="Por mês" rows={data.months}/></div>
@@ -44,4 +45,3 @@ export function DashboardPanel({state, retry, summaryOnly = false}: {state:Dashb
     <section className="dashboard-group"><h3>Pendências de coleta</h3>{data.pending.length ? <ul>{data.pending.map(item => <li key={item.id}>{item.label}</li>)}</ul> : <p>Nenhuma pendência informada para este recorte.</p>}</section></>}
   </div>;
 }
-function StatusIcon() { return <svg className="dashboard-status-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3v1"/></svg>; }
