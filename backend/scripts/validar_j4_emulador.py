@@ -2,7 +2,7 @@
 
 import json
 import os
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -85,25 +85,62 @@ def conta(letra):
 def api(token, metodo, caminho, dados=None, esperado=200):
     return requisitar(metodo, API + caminho, dados, token, esperado)
 
+def quantidade_para(emissao, fonte):
+    documento = db.collection("fatores").document("v2").get()
+    assert documento.exists, "Execute o seed para carregar os fatores v2."
 
-def preparar(tenant, mes, valores):
+    fator = next(
+        item
+        for item in documento.to_dict()["fatores"]
+        if item["fonte_id"] == fonte
+    )
+    coeficiente = Decimal(fator["kg_co2e_por_unidade"])
+    quantidade = (Decimal(emissao) / coeficiente).quantize(
+        Decimal("0.000001"), rounding=ROUND_HALF_EVEN
+    )
+
+    # Conferir se a entrada produz exatamente a emissão deste cenário.
+    esperado = (quantidade * coeficiente).quantize(
+        Decimal("0.001"), rounding=ROUND_HALF_EVEN
+    )
+    assert esperado == Decimal(emissao)
+
+    return format(quantidade, "f"), fator["unidade_base"]
+
+
+def preparar(tenant, token, mes, valores):
     raiz = db.collection("tenants").document(tenant)
     for numero, valor in enumerate(valores, start=1):
         unidade = f"u{numero}"
+        fonte = "eletricidade" if numero < 3 else "diesel"
+        uf = ("SP", "RJ", "RS")[min(numero - 1, 2)]
+
         raiz.collection("unidades").document(unidade).set({
+            "codigo": f"QA-{numero:03d}",
             "nome": f"Loja QA {numero}",
             "cidade": "Cidade de teste",
-            "uf": "DF" if numero < 3 else "GO",
+            "uf": uf,
             "ativa": True,
-        })
-        raiz.collection("consumos").document(f"{mes}_{unidade}").set({
-            "unidade_id": unidade,
-            "competencia": mes,
-            "fonte_id": "eletricidade" if numero < 3 else "diesel",
-            "escopo": "2" if numero < 3 else "1",
-            "emissao_kg_co2e": valor,
+            "fontes_esperadas": [fonte],
         })
 
+        quantidade, medida = quantidade_para(valor, fonte)
+        consumo = api(
+            token,
+            "POST",
+            "/v1/consumos",
+            {
+                "unidade_id": unidade,
+                "competencia": mes,
+                "fonte_id": fonte,
+                "quantidade": quantidade,
+                "unidade_medida": medida,
+            },
+            esperado=201,
+        )
+        assert consumo["fator_versao"] == "v2"
+        assert consumo["revisao_atual"] == 1
+        assert Decimal(consumo["emissao_kg_co2e"]) == Decimal(valor)
 
 def gerar(token, mes, esperado=201):
     return api(
@@ -126,8 +163,8 @@ assert requisitar("GET", API + "/readyz")["status"] == "pronto"
 tenant_a, token_a = conta("a")
 tenant_b, token_b = conta("b")
 
-preparar(tenant_a, "2026-01", ["100.000", "100.000", "200.000"])
-preparar(tenant_a, "2026-02", ["50.000", "100.000", "150.000"])
+preparar(tenant_a, token_a, "2026-01", ["100.000", "100.000", "200.000"])
+preparar(tenant_a, token_a, "2026-02", ["50.000", "100.000", "150.000"])
 
 # Uma consulta não pode gerar o snapshot.
 api(token_a, "GET", "/v1/agregados?competencia=2026-01", esperado=404)
@@ -141,7 +178,7 @@ regioes = {
     r["regiao"]: Decimal(r["emissao_kg_co2e"])
     for r in janeiro["por_regiao"]
 }
-assert regioes == {"DF": Decimal("200"), "GO": Decimal("200")}
+assert regioes == {"Sudeste": Decimal("200"), "Sul": Decimal("200")}
 assert sum(Decimal(e["emissao_kg_co2e"]) for e in janeiro["por_escopo"]) == 400
 
 comparado = comparacao(token_a, janeiro)
@@ -170,9 +207,17 @@ assert sum(
         Decimal(linha["emissao_kg_co2e"]) for linha in linhas
         ) == 400
 
-filtrado = api(token_a, "GET", caminho + "?regiao=GO")
+filtrado = api(token_a, "GET", caminho + "?regiao=RS")
 assert len(filtrado["itens"]) == 1
 assert Decimal(filtrado["itens"][0]["emissao_kg_co2e"]) == 200
+
+sudeste = api(token_a, "GET", caminho + "?regiao=Sudeste")
+assert {linha["unidade_id"] for linha in sudeste["itens"]} == {"u1", "u2"}
+
+por_uf = api(token_a, "GET", caminho + "?regiao=SP")
+assert por_uf["itens"] == sudeste["itens"]
+assert all(linha["coleta_completa"] for linha in linhas)
+
 api(token_a, "GET", caminho + "?limite=101", esperado=422)
 print("PASSOU: paginação, filtro regional e limite máximo.")
 
@@ -191,7 +236,7 @@ api(token_b, "GET", f"/v1/snapshots/{janeiro['id']}", esperado=404)
 api(token_b, "GET", "/v1/agregados?competencia=2026-01", esperado=404)
 assert api(token_b, "GET", "/v1/snapshots")["itens"] == []
 
-preparar(tenant_b, "2026-01", ["999.000"])
+preparar(tenant_b, token_b, "2026-01", ["999.000"])
 snapshot_b = gerar(token_b, "2026-01")["snapshot"]
 assert Decimal(snapshot_b["total_kg_co2e"]) == 999
 assert Decimal(api(
@@ -203,9 +248,22 @@ repetido = gerar(token_a, "2026-01", esperado=200)
 assert repetido["criado"] is False
 assert repetido["snapshot"]["id"] == janeiro["id"]
 
-db.collection("tenants").document(tenant_a).collection("consumos").document(
-    "2026-01_u1"
-).update({"emissao_kg_co2e": "101.000"})
+consumo_id = "u1_2026-01_eletricidade"
+quantidade, medida = quantidade_para("101.000", "eletricidade")
+
+corrigido = api(
+    token_a,
+    "POST",
+    f"/v1/consumos/{consumo_id}/corrigir",
+    {
+        "quantidade": quantidade,
+        "unidade_medida": medida,
+        "motivo": "Validação local de preservação do snapshot anterior.",
+        "revisao_base": 1,
+    },
+)
+assert corrigido["revisao_atual"] == 2
+assert Decimal(corrigido["emissao_kg_co2e"]) == Decimal("101.000")
 
 novo = gerar(token_a, "2026-01")["snapshot"]
 assert novo["versao"] == janeiro["versao"] + 1
@@ -219,7 +277,7 @@ for mes, valores, total in [
     ("2026-04", ["100.000", "100.000"], "200"),
     ("2026-05", ["0.101", "0.202", "0.303"], "0.606"),
 ]:
-    preparar(tenant_a, mes, valores)
+    preparar(tenant_a, token_a, mes, valores)
     snapshot = gerar(token_a, mes)["snapshot"]
     assert Decimal(snapshot["total_kg_co2e"]) == Decimal(total)
     comparado = comparacao(token_a, snapshot)
@@ -231,7 +289,7 @@ for mes, valores, total in [
 print("PASSOU: mediana zero, menos de 3 elegíveis e frações exatas.")
 
 # Mesmo um desvio pouco acima de 50% deve alertar.
-preparar(tenant_a, "2026-06", ["49.999", "100.000", "150.001"])
+preparar(tenant_a, token_a, "2026-06", ["49.999", "100.000", "150.001"])
 snapshot = gerar(token_a, "2026-06")["snapshot"]
 comparado = comparacao(token_a, snapshot)
 alertas = {
@@ -242,5 +300,37 @@ assert alertas == {"u1": True, "u2": False, "u3": True}, (
     f"Desvios de ±50,001% devem alertar. Recebido: {alertas}"
 )
 print("PASSOU: desvios estritamente maiores que 50%.")
+
+# Uma fonte pendente exclui a unidade da mediana, preservando seus totais.
+db.collection("tenants").document(tenant_a).collection("unidades").document(
+    "u3"
+).update({"fontes_esperadas": ["diesel", "gasolina"]})
+
+parcial = gerar(token_a, "2026-06")["snapshot"]
+assert parcial["versao"] == snapshot["versao"] + 1
+assert parcial["total_kg_co2e"] == snapshot["total_kg_co2e"]
+assert parcial["unidades_pendentes"] == 1
+
+pagina = api(
+    token_a,
+    "GET",
+    f"/v1/snapshots/{parcial['id']}/unidades?unidade_id=u3",
+)
+assert len(pagina["itens"]) == 1
+linha = pagina["itens"][0]
+assert linha["parcial"] is True
+assert linha["coleta_completa"] is False
+assert linha["pendencias"] == ["gasolina"]
+
+comparado = comparacao(token_a, parcial)
+assert comparado["elegiveis"] == 2
+assert comparado["disponivel"] is False
+
+# O snapshot anterior mantém a comparação que publicou.
+anterior = comparacao(token_a, snapshot)
+assert anterior["elegiveis"] == 3
+assert anterior["disponivel"] is True
+print("PASSOU: coleta parcial, elegibilidade e comparação anterior preservada.")
+
 print("VALIDAÇÃO J4 CONCLUÍDA.")
 db.close()
