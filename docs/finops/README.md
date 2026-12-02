@@ -1,105 +1,127 @@
-# FinOps — Pegada Rede em custo zero
+# FinOps — CarbonTrace em custo zero
 
-> **Este documento substitui a versão anterior.** O orçamento de R$ 280 com
-> alertas 50/80/100% foi **removido do escopo**: o *Plano Custo Zero — sem o
-> voucher do GCP* (Pedro Henrique Pereira Santos, 14/10/2026) proíbe conta de
-> faturamento e cartão. A prova exigida passou a ser o oposto: print mostrando
-> plano gratuito e **nenhuma forma de pagamento**.
+**Data da conferência:** 02/12/2026
 
-## Regra que vale para este projeto
+**Responsável:** Felipe Moreira (@Bipelipe)
 
-O Pegada Rede é o caso mais simples do plano: nenhuma peça extra além da base
-comum. Nenhum serviço do projeto exige cartão, e a arquitetura foi escolhida
-para que **não exista caminho técnico para uma cobrança**.
+**Issue:** [#37 — DevOps e QA do CP3](https://github.com/AI-Lab-G5/CarbonTrace/issues/37)
 
-| Regra do Plano Custo Zero | Como o Pegada Rede cumpre |
-| --- | --- |
-| 1. Nunca cadastrar cartão | Nenhum serviço usado pede cartão: Firebase Spark, Render free, GitHub público |
-| 2. Nunca clicar em Upgrade/Blaze | Projeto Firebase criado direto no Spark |
-| 3. Teste pesado só no emulador | Os 182 testes do backend e os 43 do frontend rodam no Compose |
-| 4. Um projeto Firebase por equipe | `demo-carbontrace` no emulador; projeto Spark na Semana 5 |
-| 5. Chave com permissão mínima | Sem chave hoje; entra na Semana 5 em variável protegida |
-| 6. Print de plano gratuito em /docs/finops | Tabela de evidências abaixo |
+## Ambiente conferido
 
-## Estado do faturamento — encerrado
+- Firebase: projeto `carbontrace-c6fd6`, plano Spark.
+- Frontend: https://carbontrace-c6fd6.web.app
+- API: https://carbontrace-api-tyn2.onrender.com
+- Render: workspace Hobby, com um único serviço Docker no plano Free.
+- SHA observado na captura do Render: `1ccce08`.
+- Monitoramento: UptimeRobot em `/readyz`, com verificações a cada 5 minutos.
 
-O projeto `project-980790f0-5546-4522-b57` e a conta de faturamento
-`011A96-0659CC-786640` **foram encerrados em 02/11/2026**, antes do deploy de
-qualquer serviço. Não há projeto ativo, não há orçamento ativo e não há forma
-de pagamento associada a nada do CarbonTrace.
+## Evidências de planos e faturamento
 
-![Conta de faturamento encerrada, gastos R$ 0](evidencias/2026-11-02_conta-faturamento-encerrada.png)
-
-O print mostra, na própria linha da conta:
-
-- **Status:** `Encerrada em` — a conta não pode receber cobrança;
-- **Gastos dos últimos 30 dias:** `R$ 0`;
-- **Tipo:** `Direta`.
-
-Conta encerrada não é reativada por acidente: exigiria criar outra e vincular
-um projeto novo, com decisão explícita.
-
-## Arquitetura de custo zero
-
-| Peça do Caderno | Substituto | Limite do plano gratuito | Custo |
-| --- | --- | --- | --- |
-| Firebase Hosting (frontend) | igual — plano Spark | 10 GB e 360 MB/dia | R$ 0 |
-| Firebase Auth | igual — plano Spark | 50 mil usuários ativos/mês | R$ 0 |
-| Firestore | igual — plano Spark | 1 GiB; 50 mil leituras, 20 mil escritas e 20 mil exclusões/dia | R$ 0 |
-| Cloud Run (API) | Render, web service free | 750 h/mês; dorme após 15 min | R$ 0 |
-| Cloud Scheduler | GitHub Actions (`schedule`) | ilimitado em repositório público | R$ 0 |
-| Secret Manager | variáveis do Render + GitHub Secrets | — | R$ 0 |
-| Workload Identity | chave de serviço em variável protegida | — | R$ 0 |
-| Cloud Logging/Monitoring | logs do Render + UptimeRobot | 50 monitores, checagem a cada 5 min | R$ 0 |
-| Alertas de orçamento | **não se aplica** (sem faturamento) | — | R$ 0 |
-
-**Gasto acumulado no CP2: US$ 0.** No CP2 nada roda fora do computador: o
-ambiente inteiro é Compose com Auth e Firestore Emulator, e o projeto usado por
-todos os arquivos é `demo-carbontrace`, identificador fictício que o prefixo
-`demo-` mantém offline.
-
-## Exceções ao Caderno — exigem ADR e aprovação do professor
-
-Três das seis exceções listadas no plano se aplicam ao Pegada Rede:
-
-1. **API fora do Cloud Run**, no Render;
-2. **CORS restrito ao domínio da equipe**, no lugar do rewrite de mesma origem do Hosting;
-3. **Chave de serviço** em variável protegida, no lugar do Workload Identity.
-
-As outras três (Supabase Storage, GitHub Actions como agendador, UptimeRobot)
-só valem para Habilita, LicitaRadar e EntregaProva.
-
-## Evidências a coletar
-
-| Serviço | O que o print precisa mostrar | Situação |
+| Verificação | Resultado observado | Evidência |
 | --- | --- | --- |
-| Google Cloud — conta de faturamento | status **Encerrada**, gastos R$ 0 | **coletado em 02/11** |
-| Firebase Console | selo **Spark**, nenhum "Blaze" | pendente — projeto será criado na Semana 5 |
-| Render | instância **Free**, sem cartão | pendente — Semana 5 |
-| GitHub Actions | repositório público | disponível desde já |
+| Firebase | Plano Spark | [Plano](evidencias/2026-12-02_firebase-spark.png) |
+| Google Cloud | Projeto sem conta de faturamento vinculada | [Faturamento](evidencias/2026-12-02_gcp-sem-faturamento.png) |
+| Workspace Render | Hobby, sem cartão cadastrado | [Plano e pagamento](evidencias/2026-12-02_render-hobby-sem-cartao.png) |
+| Serviço da API | Docker, Free, US$ 0/mês e Live | [Instância](evidencias/2026-12-02_render-api-free.png) |
+| Cobranças do Render | US$ 0,00 acumulado em dezembro até a coleta | [Cobranças](evidencias/2026-12-02_render-cobranças.png) |
 
-Os dois pendentes só existem a partir da Semana 5, quando o deploy acontece.
-Não bloqueiam o CP2, que é local por definição.
+A operação observada permanece no Plano Custo Zero. O valor do Render
+é o acumulado do mês até a coleta; não representa uma auditoria de todo
+o histórico de meses anteriores.
 
-## Cuidados de cota (Semana 5 em diante)
+## Consumo observado
 
-O plano Spark não cobra: quando um limite diário estoura, o serviço para até o
-dia seguinte. O risco é de **indisponibilidade na demo**, não de custo.
+### Firestore
 
-- **Firestore — 50 mil leituras/dia.** O dashboard lê totais prontos, nunca a
-  coleção inteira; as listas usam paginação por cursor.
-- **Firestore — 20 mil escritas/dia.** Nada de seed grande na produção. Seed é
-  coisa de emulador.
-- **Render — 750 h/mês.** Um único serviço por workspace. Ligado o mês inteiro
-  consome cerca de 744 h: não cabe um segundo serviço.
-- **Render dorme em 15 min.** A primeira requisição depois disso leva cerca de
-  1 minuto. Na demo, acordar a API 5 minutos antes e manter a tela de
-  carregamento.
+Período exibido: últimos 30 dias, de 02/11 a 02/12/2026.
+
+| Operação | Total exibido |
+| --- | ---: |
+| Leituras | Aproximadamente 2,5 mil |
+| Gravações | 11 |
+| Exclusões | 120 |
+
+[Evidência do Firestore](evidencias/2026-12-02_firestore-uso-30-dias.png).
+
+Os valores são acumulados do período e incluem uso do console.
+Não devem ser comparados diretamente com uma cota diária.
+A captura não apresenta o armazenamento utilizado.
+
+### Render
+
+| Recurso | Consumo / limite exibido |
+| --- | --- |
+| Horas de instâncias gratuitas | 18,03 / 750 horas |
+| Tráfego | 2 MB / 5 GB |
+| Minutos de pipeline | 0 / 500 minutos |
+| Serviços no workspace | 1 |
+
+[Evidência das cotas](evidencias/2026-12-02_render-cotas.png).
+
+A capacidade de serviços exibida pelo painel não altera a decisão
+do projeto de manter uma única API gratuita.
+
+## Contenção e contingência
+
+- Manter Firebase Spark, workspace Hobby e API Free, sem cadastrar cartão
+  ou vincular faturamento ao projeto.
+- Executar seeds grandes, suítes completas e carga apenas nos emuladores.
+- Usar paginação e snapshots prontos para reduzir leituras na nuvem.
+- Evitar deploys desnecessários e acompanhar horas, tráfego e minutos de build.
+- Em aproximação de limite, interromper atividades não essenciais e
+  priorizar validações locais, sem upgrade automático de plano.
+- Preparar a API antes da demo e documentar o cold start do Render.
+  O aquecimento não substitui o teste de retomada após inatividade.
+
+## Monitoramento e notificação
+
+O monitor está ativo em:
+
+https://carbontrace-api-tyn2.onrender.com/readyz
+
+- Estado observado: Up.
+- Intervalo: 5 minutos.
+- Teste de notificação enviado e recebido por e-mail em 02/12/2026.
+
+Evidências:
+
+- [Monitor ativo](evidencias/2026-12-02_uptimerobot-readyz.png)
+- [Disparo do teste](evidencias/2026-12-02_uptime-teste-enviado.png)
+- [E-mail recebido](evidencias/2026-12-02_uptimerobot-email-recebido.png)
+
+O e-mail documentado é uma notificação de teste. Não constitui registro
+de um incidente real.
+
+## Adaptações e pendências
+
+A arquitetura utiliza Hosting/Auth/Firestore no Spark e uma API no
+Render Free. Credenciais protegidas, logs do Render e UptimeRobot são
+as adaptações adotadas para os serviços do guia geral.
+
+WIF, Secret Manager, Artifact Registry e alertas de 5xx/p95 do
+Cloud Monitoring não são declarados como implementados.
+
+Referências:
+
+- [ADR-011](../arquitetura/decisoes_adrs/0011-plano-custo-zero-e-render.md)
+- [Observabilidade](../operacao/observabilidade.md)
+- [Runbook de rollback](../runbook-rollback.md)
+
+Permanecem pendentes:
+
+- Vincular a evidência formal de aprovação das exceções pelo professor
+  nas issues #33/#34, conforme registrado no ADR-011.
+- Alinhar com Tech Lead/PO a solução de preview funcional: a configuração
+  atual exige Firebase/API separados, enquanto o plano adotado prevê
+  um único projeto e serviço.
+- Consolidar estas evidências na rastreabilidade e no relatório do CP3.
 
 ## Histórico
 
-| Data | Fato |
-| --- | --- |
-| 14/10/2026 | Plano Custo Zero publicado pelo tutor; alertas de orçamento substituídos por print de plano gratuito |
-| 28/10/2026 | Orçamento de R$ 280 e estimativa de US$ 0,36 produzidos — **descartados** pela virada |
-| 02/11/2026 | Projeto `project-980790f0` e conta de faturamento `011A96` encerrados; evidência coletada |
+- **14/10/2026:** Plano Custo Zero definido como referência.
+- **02/11/2026:** encerramento da conta de faturamento anterior,
+  com gastos registrados em R$ 0.
+  [Evidência histórica](evidencias/2026-11-02_conta-faturamento-encerrada.png).
+- **02/12/2026:** conferência atual de Spark, faturamento, Render,
+  cotas e monitoramento. Os registros desta data são retestes atuais,
+  sem retroagir sua execução ao checkpoint de novembro.
