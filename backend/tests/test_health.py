@@ -27,7 +27,7 @@ def test_readyz_confere_firestore_saudavel(cliente, monkeypatch):
         "status": "pronto",
         "dependencia": "firestore",
     }
-    leitura.assert_called_once()
+    leitura.assert_called_once_with(timeout=3.0, retry=None)
 
 
 def test_readyz_falha_sem_expor_detalhes_e_recupera(cliente, monkeypatch):
