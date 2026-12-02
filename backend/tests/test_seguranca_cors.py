@@ -37,3 +37,42 @@ def test_cors_recusa_origem_nao_autorizada(cliente):
 
     assert resposta.status_code == 200
     assert "access-control-allow-origin" not in resposta.headers
+
+def test_cors_permite_idempotencia_no_preflight_de_consumos(cliente):
+    resposta = cliente.options(
+        "/v1/consumos",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": (
+                "authorization,content-type,idempotency-key"
+            ),
+        },
+    )
+
+    assert resposta.status_code == 200
+    assert (
+        resposta.headers["access-control-allow-origin"]
+        == "http://localhost:3000"
+    )
+    permitidos = {
+        nome.strip().lower()
+        for nome in resposta.headers["access-control-allow-headers"].split(",")
+    }
+    assert "idempotency-key" in permitidos
+
+
+def test_cors_preflight_recusa_origem_desconhecida(cliente):
+    resposta = cliente.options(
+        "/v1/consumos",
+        headers={
+            "Origin": "https://origem-nao-autorizada.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": (
+                "authorization,content-type,idempotency-key"
+            ),
+        },
+    )
+
+    assert resposta.status_code == 400
+    assert "access-control-allow-origin" not in resposta.headers
