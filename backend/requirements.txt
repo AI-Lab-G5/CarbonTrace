@@ -5,5 +5,8 @@ firebase-admin==6.6.0
 pydantic==2.10.4
 pydantic-settings==2.7.0
 httpx==0.28.1
+fpdf2==2.8.2
 pytest==8.3.4
 ruff==0.8.4
+# So nos testes: le o PDF exportado de volta para conferir os numeros.
+pypdf==5.1.0

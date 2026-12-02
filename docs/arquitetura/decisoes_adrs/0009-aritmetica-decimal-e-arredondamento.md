@@ -1,6 +1,6 @@
 # ADR-009 - Aritmética decimal e regra de arredondamento
 
-**Status:** Aceito · **Data:** 2026-10-27 · **Autor:** Backend
+**Status:** Aceito e homologado pelo PO/Tech Lead no CP4 (#47) · **Data:** 2026-10-27 (homologação CP4: 2026-12-01) · **Autor:** Backend / Tech Lead
 
 Decisão tomada para a Jornada 3 (motor de cálculo), issue #21 do Checkpoint 2.
 
@@ -113,12 +113,7 @@ string: não pode fazer `quantidade * 2` em JavaScript sem converter antes.
 Vale o preço, porque o mesmo problema de precisão existe em JS e a string é a
 única forma de atravessar a fronteira sem perda.
 
-**Em aberto para o Tech Lead.** As três casas decimais e os tetos por fonte
-(eletricidade 1.000.000 kWh; diesel 200.000 L; gasolina 100.000 L; GLP
-50.000 kg) foram escolhidos pelo backend como valores de trabalho para
-destravar a implementação. São ajustáveis sem mudança estrutural - o teto é
-dado do catálogo de fatores, e a casa decimal é uma constante em
-`numeros.py`.
+**Homologação PO e Tech Lead (CP4, #47):** a regra de **3 casas decimais (`ROUND_HALF_EVEN`) por lançamento + soma exata das parcelas já arredondadas** (sem rearredondar na agregação) e os tetos por fonte do catálogo (eletricidade `1.000.000 kWh`; diesel `200.000 L`; gasolina `100.000 L`; GLP `50.000 kg`) foram formalmente homologados para o MVP. A mesma regra vale em toda a cadeia: lançamento (`POST /v1/consumos`, correções/revisões), snapshots (`POST /v1/snapshots`, dashboard J4) e exportações (`exportar.csv` e `exportar.pdf` em J5), garantindo igualdade exata entre tela, CSV, PDF e conferência manual.
 
 ## Alternativas descartadas
 

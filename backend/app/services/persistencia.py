@@ -9,7 +9,7 @@ Isolar a conversao aqui mantem rota e dominio livres desse detalhe.
 
 from app.dominio.calculo import Resultado
 from app.dominio.numeros import como_texto, para_decimal
-from app.models import Consumo, ConsumoEntrada
+from app.models import Consumo, ConsumoEntrada, Revisao
 
 
 def documento_de_consumo(entrada: ConsumoEntrada, resultado: Resultado) -> dict:
@@ -54,6 +54,8 @@ def consumo_de_documento(doc_id: str, dados: dict) -> Consumo:
             dados["emissao_kg_co2e"], campo="emissao_kg_co2e"
         ),
         escopo=dados["escopo"],
+        status=dados.get("status", "ativo"),
+        revisao_atual=dados.get("revisao_atual", 1),
         # Autoria e opcional de proposito: lancamentos gravados antes do
         # CA-01 nao a tem, e devolver None e mais honesto que inventar.
         criado_por_uid=dados.get("criado_por_uid"),
@@ -63,11 +65,12 @@ def consumo_de_documento(doc_id: str, dados: dict) -> Consumo:
     )
 
 
-def resultado_de_consumo(consumo: Consumo) -> Resultado:
+def resultado_de_consumo(consumo: Consumo | Revisao) -> Resultado:
     """Reconstroi o resultado do dominio a partir do que foi gravado.
 
-    Usado pelo recalculo: o dominio so sabe lidar com Resultado, e o
-    que vem do banco e um Consumo.
+    Usado pelo recalculo: o dominio so sabe lidar com Resultado. Serve
+    para o lancamento atual e para qualquer revisao, porque toda revisao
+    guarda os mesmos campos numericos do lancamento.
     """
     return Resultado(
         quantidade_informada=consumo.quantidade_informada,
@@ -78,4 +81,70 @@ def resultado_de_consumo(consumo: Consumo) -> Resultado:
         fator_valor=consumo.fator_valor,
         emissao_kg_co2e=consumo.emissao_kg_co2e,
         escopo=consumo.escopo,
+    )
+
+
+# Campos do lancamento que toda revisao copia. Copiar tudo, e nao so o
+# que mudou, e o que torna cada revisao legivel e recalculavel sozinha.
+CAMPOS_COPIADOS_NA_REVISAO = (
+    "quantidade_informada",
+    "unidade_informada",
+    "quantidade_convertida",
+    "unidade_base",
+    "fator_versao",
+    "fator_valor",
+    "emissao_kg_co2e",
+    "escopo",
+)
+
+
+def id_da_revisao(numero: int) -> str:
+    """Id ordenavel como texto: '0002' vem antes de '0010'."""
+    return f"{numero:04d}"
+
+
+def documento_de_revisao(
+    lancamento: dict,
+    *,
+    numero: int,
+    tipo: str,
+    status: str,
+    motivo: str | None,
+    uid: str,
+    instante: str,
+) -> dict:
+    """Fotografia do lancamento numa revisao."""
+    return {
+        "revisao": numero,
+        "tipo": tipo,
+        "status": status,
+        "motivo": motivo,
+        **{campo: lancamento[campo] for campo in CAMPOS_COPIADOS_NA_REVISAO},
+        "registrado_por_uid": uid,
+        "registrado_em": instante,
+    }
+
+
+def revisao_de_documento(dados: dict) -> Revisao:
+    return Revisao(
+        revisao=dados["revisao"],
+        tipo=dados["tipo"],
+        status=dados["status"],
+        motivo=dados.get("motivo"),
+        quantidade_informada=para_decimal(
+            dados["quantidade_informada"], campo="quantidade_informada"
+        ),
+        unidade_informada=dados["unidade_informada"],
+        quantidade_convertida=para_decimal(
+            dados["quantidade_convertida"], campo="quantidade_convertida"
+        ),
+        unidade_base=dados["unidade_base"],
+        fator_versao=dados["fator_versao"],
+        fator_valor=para_decimal(dados["fator_valor"], campo="fator_valor"),
+        emissao_kg_co2e=para_decimal(
+            dados["emissao_kg_co2e"], campo="emissao_kg_co2e"
+        ),
+        escopo=dados["escopo"],
+        registrado_por_uid=dados["registrado_por_uid"],
+        registrado_em=dados["registrado_em"],
     )

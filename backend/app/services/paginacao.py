@@ -17,8 +17,11 @@ que ele descarta.
 
 from fastapi import HTTPException, status
 
-LIMITE_PADRAO = 50
-LIMITE_MAXIMO = 200
+# Um unico par de limites para TODA listagem (CA-01 da #48). Antes as
+# rotas de agregado usavam 20/100 e as demais 50/200: dois contratos
+# para a mesma ideia, e o front tinha de lembrar qual valia onde.
+LIMITE_PADRAO = 20
+LIMITE_MAXIMO = 100
 
 
 def fatiar(colecao, consulta, cursor: str | None, limite: int):

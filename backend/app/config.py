@@ -22,9 +22,9 @@ class Settings:
         # emite ID token de verdade, so que localmente.
 
         self.cors_origins: list[str] = [
-            origem.strip()
+            origem_limpa
             for origem in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",")
-            if origem.strip()
+            if (origem_limpa := origem.strip().rstrip("/")) and origem_limpa != "*"
         ]
 
     @property

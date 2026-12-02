@@ -17,14 +17,20 @@ UID_COLEGA_A = "carlos"
 
 def _criar_unidade(cliente, nome="Loja Asa Norte"):
     resposta = cliente.post(
-        "/v1/unidades", json={"nome": nome, "cidade": "Brasilia", "uf": "DF"}
+        "/v1/unidades",
+        json={
+            "codigo": nome.lower().replace(" ", "-"),
+            "nome": nome,
+            "cidade": "Brasilia",
+            "uf": "DF",
+        },
     )
     assert resposta.status_code == 201
     return resposta.json()
 
 
 def _lancar(cliente, unidade_id, quantidade, competencia="2026-01"):
-    resposta = cliente.put(
+    resposta = cliente.post(
         "/v1/consumos",
         json={
             "unidade_id": unidade_id,
@@ -32,6 +38,20 @@ def _lancar(cliente, unidade_id, quantidade, competencia="2026-01"):
             "fonte_id": "eletricidade",
             "quantidade": quantidade,
             "unidade_medida": "kWh",
+        },
+    )
+    assert resposta.status_code == 201, resposta.text
+    return resposta.json()
+
+
+def _corrigir(cliente, consumo, quantidade):
+    resposta = cliente.post(
+        f"/v1/consumos/{consumo['id']}/corrigir",
+        json={
+            "quantidade": quantidade,
+            "unidade_medida": "kWh",
+            "motivo": "valor revisado",
+            "revisao_base": consumo["revisao_atual"],
         },
     )
     assert resposta.status_code == 200, resposta.text
@@ -75,6 +95,7 @@ def test_autoria_enviada_pelo_cliente_e_descartada(como_funcionario):
     resposta = como_funcionario.post(
         "/v1/unidades",
         json={
+            "codigo": "loja-falsa",
             "nome": "Loja Falsa",
             "cidade": "Brasilia",
             "uf": "DF",
@@ -114,7 +135,7 @@ def test_correcao_preserva_quem_criou(como_funcionario, como_colega):
     original = _lancar(como_funcionario, unidade["id"], "1500")
     assert original["criado_por_uid"] == UID_EMPRESA_A
 
-    corrigido = _lancar(como_colega, unidade["id"], "1000")
+    corrigido = _corrigir(como_colega, original, "1000")
 
     assert corrigido["criado_por_uid"] == UID_EMPRESA_A, "perdeu quem criou"
     assert corrigido["criado_em"] == original["criado_em"]
@@ -123,8 +144,8 @@ def test_correcao_preserva_quem_criou(como_funcionario, como_colega):
 
 def test_correcao_atualiza_a_data_de_alteracao(como_funcionario):
     unidade = _criar_unidade(como_funcionario)
-    _lancar(como_funcionario, unidade["id"], "1500")
-    corrigido = _lancar(como_funcionario, unidade["id"], "1000")
+    original = _lancar(como_funcionario, unidade["id"], "1500")
+    corrigido = _corrigir(como_funcionario, original, "1000")
 
     assert corrigido["atualizado_em"] >= corrigido["criado_em"]
     assert corrigido["emissao_kg_co2e"] == "42.600"

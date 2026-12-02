@@ -28,11 +28,14 @@ migrar unidade nenhuma. Trocar depois mexe so em quem monta o
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 
 from app.dominio.calculo import mediana as mediana_de
+from app.dominio.coleta import situacao_da_coleta
 from app.dominio.numeros import CASAS_EMISSAO
+from app.dominio.revisoes import CANCELADO
 
 # CA-06: alerta so acima de 50% em valor absoluto. Exatamente +/-50% NAO
 # alerta -- a comparacao e estritamente maior, nao maior ou igual.
@@ -43,6 +46,11 @@ MINIMO_ELEGIVEIS = 3
 
 SEM_ELEGIVEIS = "Menos de 3 unidades elegiveis na competencia."
 MEDIANA_ZERO = "Mediana zero ou negativa: nao ha base de comparacao."
+
+
+# Zero ja na escala de gravacao (3 casas): uma loja sem lancamento sai
+# como "0.000", igual a qualquer outro numero do contrato, e nao "0".
+ZERO = Decimal("0.000")
 
 
 @dataclass(frozen=True)
@@ -60,6 +68,25 @@ class Lancamento:
     escopo: str
     emissao_kg_co2e: Decimal
     unidade_ativa: bool = True
+    status: str = "ativo"
+    codigo: str | None = None
+
+
+@dataclass(frozen=True)
+class CadastroUnidade:
+    """O que o cadastro diz sobre uma unidade, para a agregacao.
+
+    E a fonte da verdade sobre nome, regiao, situacao e fontes esperadas:
+    se o cadastro mudou depois do lancamento, vale o cadastro de agora
+    no momento em que o snapshot e gerado -- e o snapshot congela isso.
+    """
+
+    unidade_id: str
+    codigo: str | None
+    nome: str
+    regiao: str
+    ativa: bool
+    fontes_esperadas: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -70,6 +97,16 @@ class TotalUnidade:
     emissao_kg_co2e: Decimal
     fontes_lancadas: int
     unidade_ativa: bool
+    codigo: str | None = None
+    pendencias: tuple[str, ...] = ()
+    parcial: bool = False
+    coleta_completa: bool = False
+    fontes_esperadas: tuple[str, ...] = ()
+
+    @property
+    def chave_de_desempate(self) -> str:
+        """Codigo da unidade; o id so quando nao ha codigo (cadastro antigo)."""
+        return self.codigo or self.unidade_id
 
 
 @dataclass(frozen=True)
@@ -103,6 +140,7 @@ class LinhaComparacao:
     emissao_kg_co2e: Decimal
     desvio_percentual: Decimal
     alerta: bool
+    codigo: str | None = None
 
 
 @dataclass(frozen=True)
@@ -140,58 +178,103 @@ def _conferir_escala(valor: Decimal, unidade_id: str) -> None:
         )
 
 
-def agregar(lancamentos: list[Lancamento], competencia: str) -> Agregado:
+def agregar(
+    lancamentos: list[Lancamento],
+    competencia: str,
+    cadastro: Iterable[CadastroUnidade] = (),
+) -> Agregado:
     """Soma os lancamentos nos tres recortes, sem arredondar de novo.
 
-    Unidades vem ordenadas por emissao decrescente e, no empate, por id
-    crescente -- a mesma ordem do CA-06, para que a tela e o ranking nao
+    Regras do CA-04 da #48:
+
+    - lancamento `cancelado` nao entra em total nenhum, nem conta como
+      fonte lancada: a fonte dele volta a ser pendencia;
+    - unidade desativada com lancamento valido continua nos totais --
+      desativar nao reescreve o passado;
+    - unidade ativa com fontes esperadas e sem lancamento nenhum aparece
+      com emissao zero e tudo pendente: sumir com ela esconderia
+      justamente a loja que esta devendo coleta.
+
+    Unidades vem ordenadas por emissao decrescente e, no empate, por
+    codigo -- a mesma ordem do CA-06, para que a tela e o ranking nao
     discordem. Regioes e escopos vem em ordem alfabetica, que e estavel
     e nao sugere ranking onde nao ha.
     """
+    fichas = {c.unidade_id: c for c in cadastro}
+
     unidades: dict[str, dict] = {}
     regioes: dict[str, Decimal] = {}
     unidades_por_regiao: dict[str, set[str]] = {}
     escopos: dict[str, Decimal] = {}
-    total = Decimal(0)
+    total = ZERO
+
+    def unidade(uid: str, nome: str, regiao: str, ativa: bool, codigo: str | None) -> dict:
+        ficha = fichas.get(uid)
+        return unidades.setdefault(
+            uid,
+            {
+                "nome": ficha.nome if ficha else nome,
+                "regiao": ficha.regiao if ficha else regiao,
+                "ativa": ficha.ativa if ficha else ativa,
+                "codigo": (ficha.codigo if ficha else None) or codigo,
+                "esperadas": ficha.fontes_esperadas if ficha else (),
+                "emissao": ZERO,
+                "fontes": set(),
+            },
+        )
 
     for lancamento in lancamentos:
+        if lancamento.status == CANCELADO:
+            continue
+
         _conferir_escala(lancamento.emissao_kg_co2e, lancamento.unidade_id)
         emissao = lancamento.emissao_kg_co2e
 
-        atual = unidades.setdefault(
+        atual = unidade(
             lancamento.unidade_id,
-            {
-                "nome": lancamento.unidade_nome,
-                "regiao": lancamento.regiao,
-                "emissao": Decimal(0),
-                "fontes": set(),
-                "ativa": lancamento.unidade_ativa,
-            },
+            lancamento.unidade_nome,
+            lancamento.regiao,
+            lancamento.unidade_ativa,
+            lancamento.codigo,
         )
         atual["emissao"] += emissao
         atual["fontes"].add(lancamento.fonte_id)
 
-        regioes[lancamento.regiao] = regioes.get(lancamento.regiao, Decimal(0)) + emissao
-        unidades_por_regiao.setdefault(lancamento.regiao, set()).add(
-            lancamento.unidade_id
-        )
-        escopos[lancamento.escopo] = escopos.get(lancamento.escopo, Decimal(0)) + emissao
+        regiao = atual["regiao"]
+        regioes[regiao] = regioes.get(regiao, ZERO) + emissao
+        unidades_por_regiao.setdefault(regiao, set()).add(lancamento.unidade_id)
+        escopos[lancamento.escopo] = escopos.get(lancamento.escopo, ZERO) + emissao
         total += emissao
+
+    # Unidades que deviam ter lancado e nao lancaram nada.
+    for ficha in fichas.values():
+        if ficha.ativa and ficha.fontes_esperadas and ficha.unidade_id not in unidades:
+            unidade(ficha.unidade_id, ficha.nome, ficha.regiao, ficha.ativa, ficha.codigo)
+            regioes.setdefault(ficha.regiao, ZERO)
+            unidades_por_regiao.setdefault(ficha.regiao, set()).add(ficha.unidade_id)
+
+    def total_da_unidade(uid: str, dados: dict) -> TotalUnidade:
+        situacao = situacao_da_coleta(dados["esperadas"], dados["fontes"])
+        return TotalUnidade(
+            unidade_id=uid,
+            unidade_nome=dados["nome"],
+            regiao=dados["regiao"],
+            emissao_kg_co2e=dados["emissao"],
+            fontes_lancadas=len(dados["fontes"]),
+            unidade_ativa=dados["ativa"],
+            codigo=dados["codigo"],
+            fontes_esperadas=tuple(sorted(set(dados["esperadas"]))),
+            pendencias=situacao.pendencias,
+            parcial=situacao.parcial,
+            coleta_completa=situacao.coleta_completa,
+        )
 
     por_unidade = tuple(
         sorted(
-            (
-                TotalUnidade(
-                    unidade_id=uid,
-                    unidade_nome=dados["nome"],
-                    regiao=dados["regiao"],
-                    emissao_kg_co2e=dados["emissao"],
-                    fontes_lancadas=len(dados["fontes"]),
-                    unidade_ativa=dados["ativa"],
-                )
-                for uid, dados in unidades.items()
-            ),
-            key=lambda t: (-t.emissao_kg_co2e, t.unidade_id),
+            (total_da_unidade(uid, dados) for uid, dados in unidades.items()),
+            # Quem nao lancou nada vai para o fim, depois ate de quem
+            # lancou zero: "lancou 0 kWh" e coleta; "nao lancou" nao e.
+            key=lambda t: (-t.emissao_kg_co2e, t.fontes_lancadas == 0, t.chave_de_desempate),
         )
     )
 
@@ -205,8 +288,7 @@ def agregar(lancamentos: list[Lancamento], competencia: str) -> Agregado:
     )
 
     por_escopo = tuple(
-        TotalEscopo(escopo=nome, emissao_kg_co2e=valor)
-        for nome, valor in sorted(escopos.items())
+        TotalEscopo(escopo=nome, emissao_kg_co2e=valor) for nome, valor in sorted(escopos.items())
     )
 
     return Agregado(
@@ -216,6 +298,17 @@ def agregar(lancamentos: list[Lancamento], competencia: str) -> Agregado:
         por_regiao=por_regiao,
         por_escopo=por_escopo,
     )
+
+
+def elegiveis_para_mediana(por_unidade: Iterable[TotalUnidade]) -> list[TotalUnidade]:
+    """Unidades que entram na mediana do CA-06.
+
+    Ativa e com coleta completa -- o que ja implica ter fontes esperadas
+    declaradas. Uma loja com coleta parcial tem emissao artificialmente
+    baixa; coloca-la na mediana puxaria o centro para baixo e faria as
+    lojas completas parecerem fora da curva.
+    """
+    return [u for u in por_unidade if u.unidade_ativa and u.coleta_completa]
 
 
 def comparar(elegiveis: list[TotalUnidade]) -> Comparacao:
@@ -248,17 +341,17 @@ def comparar(elegiveis: list[TotalUnidade]) -> Comparacao:
             linhas=(),
         )
 
-    ordenadas = sorted(elegiveis, key=lambda u: (-u.emissao_kg_co2e, u.unidade_id))
+    ordenadas = sorted(elegiveis, key=lambda u: (-u.emissao_kg_co2e, u.chave_de_desempate))
 
     linhas = tuple(
         LinhaComparacao(
             unidade_id=u.unidade_id,
             unidade_nome=u.unidade_nome,
             emissao_kg_co2e=u.emissao_kg_co2e,
+            codigo=u.codigo,
             desvio_percentual=_desvio(u.emissao_kg_co2e, centro),
             alerta=(
-                abs(u.emissao_kg_co2e - centro) * Decimal("100")
-                > centro * LIMIAR_ALERTA_PERCENTUAL
+                abs(u.emissao_kg_co2e - centro) * Decimal("100") > centro * LIMIAR_ALERTA_PERCENTUAL
             ),
         )
         for u in ordenadas

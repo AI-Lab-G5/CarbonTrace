@@ -17,14 +17,19 @@ from fastapi.testclient import TestClient
 ROTAS_PROTEGIDAS = [
     ("GET", "/v1/unidades", None),
     ("GET", "/v1/unidades/abc123", None),
-    ("POST", "/v1/unidades", {"nome": "Loja", "cidade": "Brasilia", "uf": "DF"}),
+    (
+        "POST",
+        "/v1/unidades",
+        {"codigo": "l1", "nome": "Loja", "cidade": "Brasilia", "uf": "DF"},
+    ),
+    ("PATCH", "/v1/unidades/abc123", {"ativa": False}),
     ("GET", "/v1/fontes", None),
     ("GET", "/v1/fontes/versoes", None),
     ("GET", "/v1/fontes/versoes/v1", None),
     ("GET", "/v1/consumos", None),
     ("GET", "/v1/consumos/abc123", None),
     (
-        "PUT",
+        "POST",
         "/v1/consumos",
         {
             "unidade_id": "abc123",
@@ -35,13 +40,34 @@ ROTAS_PROTEGIDAS = [
         },
     ),
     ("POST", "/v1/consumos/abc123/recalculo", None),
+    ("POST", "/v1/consumos/abc123/recalculo?revisao=1", None),
+    ("GET", "/v1/consumos/abc123/revisoes", None),
+    (
+        "POST",
+        "/v1/consumos/abc123/corrigir",
+        {"quantidade": "1", "unidade_medida": "kWh", "motivo": "x", "revisao_base": 1},
+    ),
+    ("POST", "/v1/consumos/abc123/cancelar", {"motivo": "x", "revisao_base": 1}),
     ("GET", "/v1/consolidado?competencia=2026-01", None),
     ("POST", "/v1/snapshots", {"competencia": "2026-01"}),
     ("GET", "/v1/snapshots", None),
     ("GET", "/v1/snapshots/2026-01_v001", None),
     ("GET", "/v1/snapshots/2026-01_v001/unidades", None),
     ("GET", "/v1/snapshots/2026-01_v001/comparacao", None),
+    ("GET", "/v1/snapshots/2026-01_v001/exportar.csv", None),
+    ("GET", "/v1/snapshots/2026-01_v001/exportar.pdf", None),
     ("GET", "/v1/agregados?competencia=2026-01", None),
+    ("GET", "/v1/onboarding/acesso", None),
+]
+
+# Rotas que exigem token valido mas NAO exigem empresa: sao o caminho de
+# quem ainda esta entrando no sistema (abrir a propria empresa, resgatar
+# um convite, conferir se um codigo esta livre). Ficam numa lista a parte
+# porque, nelas, "sem empresa" e o caso normal e nao um 403.
+ROTAS_DE_IDENTIDADE = [
+    ("POST", "/v1/empresas", {"codigo": "nova-empresa", "nome": "Nova"}),
+    ("GET", "/v1/empresas/nova-empresa", None),
+    ("POST", "/v1/onboarding/resgate", {"convite": "x" * 40}),
 ]
 
 ROTAS_PUBLICAS = ["/healthz", "/readyz"]
@@ -119,3 +145,57 @@ def test_esquema_errado_e_barrado(cliente):
     """Basic no lugar de Bearer."""
     resposta = cliente.get("/v1/unidades", headers={"Authorization": "Basic YWJjOjEyMw=="})
     assert resposta.status_code == 401
+
+
+# --------------------------------------------------------------------
+# Rotas so de identidade
+# --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("metodo,caminho,corpo", ROTAS_DE_IDENTIDADE)
+def test_rota_de_identidade_sem_token_e_barrada(cliente, metodo, caminho, corpo):
+    assert _chamar(cliente, metodo, caminho, corpo).status_code == 401
+
+
+@pytest.mark.parametrize("metodo,caminho,corpo", ROTAS_DE_IDENTIDADE)
+def test_rota_de_identidade_com_token_expirado_e_barrada(
+    com_token_expirado, metodo, caminho, corpo
+):
+    resposta = _chamar(com_token_expirado, metodo, caminho, corpo)
+    assert resposta.status_code == 401
+    assert "expirado" in resposta.json()["detail"].lower()
+
+
+# --------------------------------------------------------------------
+# Completude: nenhuma rota fica fora das listas
+# --------------------------------------------------------------------
+
+
+def test_toda_rota_da_aplicacao_esta_declarada():
+    """Rota nova que ninguem declarou aqui quebra a suite.
+
+    Sem isto, a matriz acima so protege as rotas de que alguem lembrou:
+    uma rota nova sem dependencia de autenticacao passaria por todos os
+    testes, porque nenhum deles a chamaria.
+    """
+    from fastapi.routing import APIRoute
+
+    from app.main import app
+
+    declaradas = [
+        (metodo, caminho.split("?")[0])
+        for metodo, caminho, _ in ROTAS_PROTEGIDAS + ROTAS_DE_IDENTIDADE
+    ] + [("GET", caminho) for caminho in ROTAS_PUBLICAS]
+
+    faltando = []
+    for rota in app.routes:
+        if not isinstance(rota, APIRoute):
+            continue  # /docs, /openapi.json: gerados pelo FastAPI
+        for metodo in rota.methods - {"HEAD", "OPTIONS"}:
+            coberta = any(
+                metodo == m and rota.path_regex.match(caminho) for m, caminho in declaradas
+            )
+            if not coberta:
+                faltando.append(f"{metodo} {rota.path}")
+
+    assert faltando == [], f"Rotas sem declaracao de acesso: {faltando}"

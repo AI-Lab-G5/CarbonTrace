@@ -35,3 +35,31 @@ def colecao_global(nome: str):
     Hoje so os fatores de emissao, que sao publicos e versionados.
     """
     return get_db().collection(nome)
+
+
+def em_transacao(funcao):
+    """Executa `funcao(transacao)` atomicamente e devolve o que ela devolver.
+
+    Dentro da funcao, leia com `ref.get(transaction=transacao)` e grave
+    com `transacao.set(ref, dados)` ou `transacao.create(ref, dados)`.
+    Toda leitura vem antes de toda escrita: e exigencia do Firestore.
+
+    O Firestore usa controle otimista: se outro processo alterar um
+    documento lido no meio do caminho, a transacao e repetida do zero,
+    com os dados novos. E isso que faz a conferencia de `revisao_base`
+    ser confiavel -- a decisao "a revisao ainda e a mesma?" e tomada
+    dentro da transacao, sobre o valor que de fato vai ser substituido.
+
+    O desvio para `executar_transacao` existe so para o duble de testes,
+    que nao implementa o decorador do SDK.
+    """
+    cliente = get_db()
+    executar = getattr(cliente, "executar_transacao", None)
+    if executar is not None:
+        return executar(funcao)
+
+    @firestore.transactional
+    def _rodar(transacao):
+        return funcao(transacao)
+
+    return _rodar(cliente.transaction())

@@ -7,6 +7,8 @@ cursor de outra empresa nao vira porta de entrada.
 
 import pytest
 
+from app.services.paginacao import LIMITE_MAXIMO, LIMITE_PADRAO
+
 pytestmark = pytest.mark.precisa_banco
 
 TOTAL = 12
@@ -18,16 +20,27 @@ def doze_unidades(como_funcionario) -> list[str]:
     for i in range(TOTAL):
         resposta = como_funcionario.post(
             "/v1/unidades",
-            json={"nome": f"Loja {i:02d}", "cidade": "Brasilia", "uf": "DF"},
+            json={
+                "codigo": f"loja-{i:02d}",
+                "nome": f"Loja {i:02d}",
+                "cidade": "Brasilia",
+                "uf": "DF",
+            },
         )
         ids.append(resposta.json()["id"])
     return ids
 
 
 def test_limite_padrao_nao_e_ilimitado(como_funcionario):
-    """Sem 'limite' na query, ainda assim ha um teto."""
+    """Sem 'limite' na query, ainda assim ha um teto.
+
+    20 e o mesmo padrao de TODA listagem (CA-01 da #48): antes as rotas
+    de agregado usavam 20/100 e as demais 50/200, e o front tinha de
+    lembrar qual valia onde.
+    """
     pagina = como_funcionario.get("/v1/unidades").json()
-    assert pagina["limite"] == 50
+    assert pagina["limite"] == LIMITE_PADRAO
+    assert LIMITE_PADRAO == 20
 
 
 def test_limite_respeitado(como_funcionario, doze_unidades):
@@ -78,6 +91,11 @@ def test_ultima_pagina_nao_oferece_cursor(como_funcionario, doze_unidades):
 def test_limite_acima_do_maximo_e_recusado(como_funcionario):
     """Nao adianta ter teto se o cliente pode pedir 100000."""
     assert como_funcionario.get("/v1/unidades?limite=100000").status_code == 422
+    assert (
+        como_funcionario.get(f"/v1/unidades?limite={LIMITE_MAXIMO + 1}").status_code
+        == 422
+    )
+    assert LIMITE_MAXIMO == 100
 
 
 def test_limite_zero_ou_negativo_e_recusado(como_funcionario):
@@ -104,7 +122,7 @@ def test_cursor_de_outra_empresa_nao_serve(como_outra_empresa, doze_unidades):
 
 def test_consumos_tambem_sao_paginados(como_funcionario, doze_unidades):
     for i, unidade in enumerate(doze_unidades[:6]):
-        como_funcionario.put(
+        como_funcionario.post(
             "/v1/consumos",
             json={
                 "unidade_id": unidade,
@@ -139,7 +157,7 @@ def test_filtro_e_paginacao_convivem(como_funcionario, doze_unidades):
     """
     for unidade in doze_unidades[:3]:
         for competencia in ("2026-03", "2026-04"):
-            como_funcionario.put(
+            como_funcionario.post(
                 "/v1/consumos",
                 json={
                     "unidade_id": unidade,
