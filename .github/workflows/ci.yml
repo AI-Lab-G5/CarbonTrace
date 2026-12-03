@@ -98,7 +98,6 @@ jobs:
     runs-on: ubuntu-latest
     needs: lint-frontend
     env:
-      CONFIG_PREFIX: ${{ github.event_name == 'pull_request' && 'PREVIEW_' || '' }}
       HOSTING_TARGET: >-
         ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'preview' ||
             github.event_name == 'push' && github.ref == 'refs/heads/main' && 'production' || 'ci' }}
@@ -122,11 +121,12 @@ jobs:
           npm run build
         working-directory: frontend
         env:
-          VITE_AUTH_MODE: ${{ vars[format('{0}VITE_AUTH_MODE', env.CONFIG_PREFIX)] }}
-          VITE_FIREBASE_PROJECT_ID: ${{ vars[format('{0}VITE_FIREBASE_PROJECT_ID', env.CONFIG_PREFIX)] }}
-          VITE_FIREBASE_API_KEY: ${{ vars[format('{0}VITE_FIREBASE_API_KEY', env.CONFIG_PREFIX)] }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars[format('{0}VITE_FIREBASE_AUTH_DOMAIN', env.CONFIG_PREFIX)] }}
-          VITE_API_BASE_URL: ${{ vars[format('{0}VITE_API_BASE_URL', env.CONFIG_PREFIX)] }}
+          VITE_AUTH_MODE: ${{ vars.VITE_AUTH_MODE }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          PREVIEW_SHARED_INFRASTRUCTURE: 'true'
           PRODUCTION_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
           PRODUCTION_API_URL: ${{ vars.VITE_API_BASE_URL }}
           PRODUCTION_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
@@ -233,9 +233,9 @@ jobs:
       pull-requests: write
 
     concurrency:
-      group: hosting-${{ github.event.pull_request.number || 'production' }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-      queue: ${{ github.event_name == 'push' && 'max' || 'single' }}
+      group: hosting-${{ github.event_name == 'pull_request' && 'homolog' || 'production' }}
+      cancel-in-progress: false
+      queue: max
 
     steps:
       - name: Checkout
@@ -261,6 +261,7 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_CARBONTRACE_C6FD6 }}
           projectId: ${{ env.HOSTING_PROJECT }}
           entryPoint: firebase
+          channelId: homolog
           expires: 7d
 
       - name: Conferir commit atual de main

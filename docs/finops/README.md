@@ -107,13 +107,16 @@ Referências:
 - [Observabilidade](../operacao/observabilidade.md)
 - [Runbook de rollback](../runbook-rollback.md)
 
+O preview do PR #66 foi validado no canal `homolog`, compartilhando
+o projeto Firebase e a API existentes, conforme proposta de Luis.
+CORS, novo login, cadastro, consumo e dashboard foram conferidos.
+A implementação está em revisão no PR #66. Os resultados constam do
+[relatório do CP3](../relatorio-testes-v1.md).
+
 Permanecem pendentes:
 
 - Vincular a evidência formal de aprovação das exceções pelo professor
   nas issues #33/#34, conforme registrado no ADR-011.
-- Alinhar com Tech Lead/PO a solução de preview funcional: a configuração
-  atual exige Firebase/API separados, enquanto o plano adotado prevê
-  um único projeto e serviço.
 - Consolidar estas evidências na rastreabilidade e no relatório do CP3.
 
 ## Histórico

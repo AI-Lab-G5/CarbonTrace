@@ -1,6 +1,6 @@
 # Rastreabilidade de requisitos e testes — CP3
 
-**Atualização:** 02/12/2026
+**Atualização:** 03/12/2026
 
 **Responsável:** Felipe Moreira (@Bipelipe)
 
@@ -10,11 +10,15 @@
 
 ## Referências e limites da avaliação
 
-- Código da candidata com CI aprovado: `55c1c24`.
+- Produção retestada: `641b998`.
+- [CI, deploys e smokes finais](https://github.com/AI-Lab-G5/CarbonTrace/actions/runs/46974134921).
+- Correção CORS publicada pelos PRs #64/#65.
+- [Registro do reteste público](https://github.com/AI-Lab-G5/CarbonTrace/issues/37#issuecomment-7361158699).
+- Candidata anterior, referência histórica: `55c1c24`.
 - Evidências de FinOps: commit `208cc13`.
 - Integração: [PR #61](https://github.com/AI-Lab-G5/CarbonTrace/pull/61).
 - [CI da candidata](https://github.com/AI-Lab-G5/CarbonTrace/actions/runs/46832174732).
-- Produção observada na coleta: `1ccce08`.
+- Produção na coleta inicial de autorização e FinOps: `1ccce08`.
 - [Deploys e smokes de produção](https://github.com/AI-Lab-G5/CarbonTrace/actions/runs/46767236645).
 
 Esta matriz registra os comportamentos efetivamente conferidos.
@@ -28,17 +32,17 @@ Os IDs seguem o [backlog do produto](https://github.com/AI-Lab-G5/documentacao/b
 
 | Critério / comportamento | Teste ou verificação | Resultado e limite |
 | --- | --- | --- |
-| CT-M01 — código, duplicidade e campos cadastrais | [test_api_unidades_j1.py](../backend/tests/test_api_unidades_j1.py), [test_api_validacao.py](../backend/tests/test_api_validacao.py) | Suíte automatizada aprovada; smoke público final da candidata pendente |
+| CT-M01 — código, duplicidade e campos cadastrais | [test_api_unidades_j1.py](../backend/tests/test_api_unidades_j1.py), [test_api_validacao.py](../backend/tests/test_api_validacao.py) | Suíte automatizada aprovada; smoke público utilizou unidade existente e não atesta todos os casos cadastrais |
 | CT-M01 — edição cadastral e fontes esperadas | Testes de PATCH em `test_api_unidades_j1.py`; edição local do Centro de Distribuicao | Edição local conferida; fontes preservadas |
-| CT-M01 — listagem e estados da interface | [jornadas.spec.tsx](../frontend/tests/jornadas.spec.tsx), conferência local de Unidades | Testes aprovados; conferência pública final pendente |
+| CT-M01 — listagem e estados da interface | [jornadas.spec.tsx](../frontend/tests/jornadas.spec.tsx), conferência local de Unidades | Testes aprovados; unidade existente utilizada no smoke público final |
 | CT-M02 — token ausente, inválido e expirado | [test_autorizacao.py](../backend/tests/test_autorizacao.py), consultas públicas registradas no relatório | HTTP 401 nos casos públicos executados |
 | CT-M02 — papel permitido e recusado | [validar_papel_publico.py](../backend/scripts/validar_papel_publico.py) | Controle 200 e papel recusado 403; claims permanentes preservadas |
 | CT-M02 — isolamento e acesso direto ao banco | [test_isolamento_tenant.py](../backend/tests/test_isolamento_tenant.py), [test_deny_all.py](../qa/test_deny_all.py), verificações públicas | Suíte aprovada; acessos públicos alheios recusados e leitura direta de fatores bloqueada |
-| CT-M03 — mês, quantidade e medida | [test_api_validacao.py](../backend/tests/test_api_validacao.py), [test_dominio_competencia.py](../backend/tests/test_dominio_competencia.py) | Suíte aprovada; quantidade negativa recusada na rodada pública anterior |
+| CT-M03 — mês, quantidade e medida | [test_api_validacao.py](../backend/tests/test_api_validacao.py), [test_dominio_competencia.py](../backend/tests/test_dominio_competencia.py) | Suíte aprovada; quantidade negativa recusada também no reteste público final |
 | CT-M03 — coleta explícita de zero | Consumo local de 0 kWh no Centro de Distribuicao | Aceito como coleta; distinguido de ausência de lançamento |
 | CT-M04 — fatores versionados | [test_api_consumos.py](../backend/tests/test_api_consumos.py), [test_seed.py](../backend/tests/test_seed.py) | Suíte aprovada; roteiro integrado utilizou v2 |
 | CT-M05 — cálculo decimal | [test_dominio_calculo.py](../backend/tests/test_dominio_calculo.py), [test_dominio_numeros.py](../backend/tests/test_dominio_numeros.py) | Suíte aprovada; 100 kWh resultaram em 4.260 kgCO2e e 1 L de diesel em 2.600 kgCO2e |
-| CT-M09 — origem, versão e autoria | [test_api_autoria.py](../backend/tests/test_api_autoria.py), testes de consumo e cálculo | Cobertura automatizada aprovada; conferência pública final da candidata pendente |
+| CT-M09 — origem, versão e autoria | [test_api_autoria.py](../backend/tests/test_api_autoria.py), testes de consumo e cálculo | Testes automatizados aprovados; conferência pública detalhada de autoria não registrada |
 
 A tabela descreve recortes testados, sem declarar o aceite integral
 de cada história do MVP. Correção completa, cancelamento e J5 seguem
@@ -89,20 +93,27 @@ Referência adicional:
 | F5 | Competência, versão, filtro e valores permaneceram |
 
 Os resultados locais constam do [relatório](relatorio-testes-v1.md).
-O smoke do dashboard na candidata publicada permanece pendente.
+O dashboard público foi conferido na publicação integrada: novembro v3
+com total 6.860 e persistência após F5. No reteste de `641b998`,
+dezembro `2026-12_v001` apresentou total 4.260, Diesel pendente e
+mediana indisponível com menos de três elegíveis. O cold start levou
+18 segundos, medidos manualmente, sem falhas relatadas.
 
 ## Critérios operacionais da issue #37
 
-| CA | Evidência disponível | Pendência para conclusão |
+| CA | Evidência disponível | Situação / pendência |
 | --- | --- | --- |
-| CA-01 — ambiente | URLs públicas, produção sem emuladores, Rules deny-all e [FinOps](finops/README.md) | Publicar e conferir a configuração final da candidata |
-| CA-02 — preview | Canal e comentário automáticos no PR | Preview atual contém aviso de homologação indisponível; login/CORS funcional pendente |
-| CA-03 — merge para produção | CI de produção `46767236645`, com Hosting e Render e smokes por SHA aprovados | Vincular a execução no aceite; repetir identificação na próxima publicação |
-| CA-04 — segredos | Credencial runtime protegida e Gitleaks aprovado | Vincular evidência formal de aprovação das exceções pelo professor |
-| CA-05 — saúde e monitoramento | Teste local 200/503/200; logs públicos; monitor ativo e e-mail recebido | Publicar a correção de prontidão do PR #61 |
-| CA-06 — produto e autorização públicos | Verificações públicas 401/403/404 e controles positivos | Smoke integrado final até o dashboard publicado |
-| CA-07 — J4 e cold start | Roteiro integrado e interface local aprovados; medição anterior de 21,10 s | Conferência curta do J4 e novo cold start na candidata publicada |
-| CA-08 — registros e custos | [FinOps](finops/README.md), capturas e [relatório](relatorio-testes-v1.md) | Completar resultados públicos, vínculos de aprovação e conferência final do PO |
+| CA-01 — ambiente | URLs públicas, produção sem emuladores, Rules deny-all e FinOps | Ambiente publicado e conferido |
+| CA-02 — preview | PR #66; CI `47013155216`; canal homolog; preflight 200; novo login, cadastro, consumo, F5 e dashboard | Validação funcional aprovada; implementação aguarda revisão e integração do PR |
+| CA-03 — merge para produção | CI `46974134921`, Hosting e Render publicados com smokes por SHA | Aprovado na produção `641b998` |
+| CA-04 — segredos | Credencial runtime protegida e Gitleaks aprovado | Thomas confirmou possuir aprovação das adaptações, segundo Felipe; vincular evidência em #33/#34 e ADR-011 |
+| CA-05 — saúde e monitoramento | Teste local 200/503/200; prontidão corrigida e publicada; logs, monitor e e-mail | Evidências registradas; manter monitor ativo |
+| CA-06 — produto e autorização públicos | Verificações 401/403/404 e controles positivos; consumo válido, entrada negativa e dashboard públicos | Smoke concluído nos recortes registrados; correção CORS retestada |
+| CA-07 — J4 e cold start | Roteiro no emulador, interface local e dashboard público; cold start manual de 18 s | Aprovado nos cenários registrados |
+| CA-08 — registros e custos | FinOps, capturas, relatório e matriz atualizados com o reteste | Integrar atualização e registrar conferência final do PO, adaptações e escopo da demo |
+
+O [runbook de rollback](runbook-rollback.md) está vinculado à operação
+da #34. O ensaio permanece no escopo posterior da #50.
 
 ## Histórico e pendências preservadas
 
@@ -117,5 +128,7 @@ desse inventário.
 A configuração do proxy do frontend no Compose ainda requer triagem:
 o teste manual foi concluído utilizando Vite local com Node 24.
 
-A aprovação formal das exceções permanece pendente no
-[ADR-011](arquitetura/decisoes_adrs/0011-plano-custo-zero-e-render.md).
+Segundo Felipe, Thomas confirmou possuir a aprovação das exceções.
+A vinculação dessa evidência ainda está pendente no
+[ADR-011](arquitetura/decisoes_adrs/0011-plano-custo-zero-e-render.md)
+e em #33/#34.
