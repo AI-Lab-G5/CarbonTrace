@@ -2,15 +2,15 @@
 
 **Projeto:** CarbonTrace
 
-**Atualização:** 02/12/2026
+**Atualização:** 03/12/2026
 
 **Responsável:** Felipe Moreira (@Bipelipe)
 
 **Issue:** [#37](https://github.com/AI-Lab-G5/CarbonTrace/issues/37)
 
 **Situação:** validações locais e reteste público concluídos nos recortes
-registrados. Preview funcional, vínculo da aprovação das adaptações
-e conferência final do PO permanecem pendentes.
+registrados, incluindo o preview funcional do PR #66. O vínculo da
+aprovação das adaptações e a conferência final do PO permanecem pendentes.
 
 ## Escopo e versões
 
@@ -170,6 +170,33 @@ O smoke público utiliza dados mínimos e complementa os testes locais.
 Não comprova todos os campos cadastrais, detalhes de autoria ou
 fluxos adicionais do CP4.
 
+## Validação funcional do preview — PR #66
+
+- PR: https://github.com/AI-Lab-G5/CarbonTrace/pull/66
+- CI aprovado: https://github.com/AI-Lab-G5/CarbonTrace/actions/runs/47013155216
+- Commit avaliado: `48353d3`.
+- SHA de integração publicado em version.json:
+  `f01e7e77d9a7fd6deb26ad276b54745503ef6357`.
+- Preview: https://carbontrace-c6fd6--homolog-z6ab9hpt.web.app
+- Infraestrutura compartilhada conforme complemento do ADR-011.
+
+| Verificação | Resultado |
+| --- | --- |
+| Publicação automática | Aplicação completa publicada após os checks |
+| Preflight com Idempotency-Key | HTTP 200; origem exata autorizada |
+| Correlação do preflight | requestId `4cc8a32a-bea2-4bee-bd5b-314ffcf76d56` |
+| Autenticação | Saída e novo login pelo preview concluídos; Unidades acessível |
+| Cadastro | Loja QA Preview cadastrada |
+| Consumo | Dezembro de 2026: 100 kWh, fator v2 de 0.0426, resultado 4.260 kgCO2e, revisão 1 |
+| Persistência | Consumo permaneceu após F5 |
+| Dashboard | Loja QA Preview 4.260 + Loja Demo Centro 4.260 = total 8.520 kgCO2e |
+| Pendências | Diesel pendente na Loja Demo Centro; comparação indisponível com menos de três elegíveis |
+
+Os testes utilizaram dados sintéticos de demonstração. O preview
+compartilha Auth, Firestore e a API publicada na main.
+A validação funcional não substitui a revisão do PR nem a evidência
+de aprovação das adaptações pelo professor.
+
 ## Saúde, falha e recuperação
 
 Com o emulador desligado:
@@ -210,16 +237,13 @@ Não representam alertas Cloud Monitoring de 5xx e p95.
 | `/readyz` aguardava mais de 15 segundos durante falha | Corrigido, retestado localmente e publicado; smoke aprovado |
 | Salvamento público bloqueado pelo preflight CORS | `Idempotency-Key` permitido; dois testes adicionados; PRs #64/#65 publicados; preflight 200 e salvamento válido retestados |
 | Frontend do Compose retornou 502, com backend saudável | Interface validada por Vite local; causa da configuração do proxy do container ainda requer triagem |
-| Preview exibe homologação indisponível | Pendente de alinhamento arquitetural; preview funcional não aprovado |
+| Preview exibia homologação indisponível | Canal homolog publicado pelo PR #66; CORS, login, cadastro, consumo, F5 e dashboard validados |
 
 Não se declara ausência global de bugs na candidata apenas com base
 no inventário de uma versão anterior.
 
 ## Pendências para o aceite final da #37
 
-- Resolver o preview funcional e conferir login/CORS, ou registrar
-  explicitamente a adaptação aceita pelo responsável pelo aceite.
-  O canal atual apresenta homologação indisponível.
 - Vincular a aprovação das exceções pelo professor em #33/#34 e no
   ADR-011. Segundo Felipe, Thomas confirmou possuir essa aprovação;
   o vínculo documental ainda precisa ser registrado.

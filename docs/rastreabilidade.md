@@ -1,6 +1,6 @@
 # Rastreabilidade de requisitos e testes — CP3
 
-**Atualização:** 02/12/2026
+**Atualização:** 03/12/2026
 
 **Responsável:** Felipe Moreira (@Bipelipe)
 
@@ -104,7 +104,7 @@ mediana indisponível com menos de três elegíveis. O cold start levou
 | CA | Evidência disponível | Situação / pendência |
 | --- | --- | --- |
 | CA-01 — ambiente | URLs públicas, produção sem emuladores, Rules deny-all e FinOps | Ambiente publicado e conferido |
-| CA-02 — preview | Canal e comentário automáticos no PR | Homologação indisponível; login/CORS funcional não validado; solução ou adaptação de aceite precisa ser registrada |
+| CA-02 — preview | PR #66; CI `47013155216`; canal homolog; preflight 200; novo login, cadastro, consumo, F5 e dashboard | Validação funcional aprovada; implementação aguarda revisão e integração do PR |
 | CA-03 — merge para produção | CI `46974134921`, Hosting e Render publicados com smokes por SHA | Aprovado na produção `641b998` |
 | CA-04 — segredos | Credencial runtime protegida e Gitleaks aprovado | Thomas confirmou possuir aprovação das adaptações, segundo Felipe; vincular evidência em #33/#34 e ADR-011 |
 | CA-05 — saúde e monitoramento | Teste local 200/503/200; prontidão corrigida e publicada; logs, monitor e e-mail | Evidências registradas; manter monitor ativo |

@@ -35,7 +35,7 @@ Manter a publicação do CarbonTrace estritamente em **custo zero**, sem cartão
 - **Health Check Path:** `/healthz`.
 - **Variáveis de ambiente (definidas no painel do Render, nunca no Git):**
   - `FIREBASE_PROJECT_ID=carbontrace-c6fd6`
-  - `CORS_ORIGINS=https://carbontrace-c6fd6.web.app,https://carbontrace-c6fd6.firebaseapp.com`
+  - `CORS_ORIGINS=https://carbontrace-c6fd6.web.app,https://carbontrace-c6fd6.firebaseapp.com,https://carbontrace-c6fd6--homolog-z6ab9hpt.web.app`
   - `GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/firebase-admin.json` (Secret File protegido no Render com credencial de privilégio mínimo)
   - `FIRESTORE_EMULATOR_HOST` e `FIREBASE_AUTH_EMULATOR_HOST`: **ausentes** (verificado pelo smoke `emulador === false`).
 - **Disparo pelo CI:** `POST $RENDER_DEPLOY_HOOK?ref=$GITHUB_SHA` no job `render` de [.github/workflows/ci.yml](../../../.github/workflows/ci.yml).
@@ -83,5 +83,8 @@ A implementação e as evidências passam por revisão no PR correspondente.
   preservando as origens existentes. Não usar curingas nessa lista.
 - Validar login, consulta e gravação com a conta dedicada e conferir
   o preflight com `Idempotency-Key`, registrando PR, CI, URL e SHA.
-- A CA-02 permanece pendente até essa validação funcional. Este
-  complemento não substitui o vínculo da aprovação do professor em #33/#34.
+- A validação funcional do preview do PR #66 foi concluída: preflight 200,
+  novo login, cadastro, consumo, persistência e dashboard. Evidências no
+  [relatório do CP3](../../relatorio-testes-v1.md). A implementação
+  aguarda revisão e integração do PR. O vínculo da aprovação do
+  professor em #33/#34 permanece pendente.
