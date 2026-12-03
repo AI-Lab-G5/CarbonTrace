@@ -262,6 +262,7 @@ jobs:
           projectId: ${{ env.HOSTING_PROJECT }}
           entryPoint: firebase
           channelId: homolog
+          target: original
           expires: 7d
 
       - name: Conferir commit atual de main
@@ -284,10 +285,12 @@ jobs:
         if: github.event_name == 'pull_request' || steps.main.outputs.current == 'true'
         timeout-minutes: 4
         env:
-          DEPLOY_URL: ${{ steps.preview.outputs.details_url || 'https://carbontrace-c6fd6.web.app' }}
+          DEPLOY_URL: ${{ steps.preview.outputs.details_url || 'https://carbontrace-g5.web.app' }}
+          EXTRA_DEPLOY_URL: ${{ github.event_name == 'push' && 'https://carbontrace-c6fd6.web.app' || '' }}
         run: |
           node --input-type=module <<'NODE'
-          const base = process.env.DEPLOY_URL.replace(/\/$/, '');
+          const bases = [process.env.DEPLOY_URL, process.env.EXTRA_DEPLOY_URL]
+            .filter(Boolean).map(url => url.replace(/\/$/, ''));
           const expected = process.env.GITHUB_SHA;
           const deadline = Date.now() + 180_000;
           let attempt = 0;
@@ -295,39 +298,32 @@ jobs:
           while (Date.now() < deadline) {
             attempt++;
             try {
-              const query = `smoke=${expected}-${Date.now()}`;
-              const options = () => ({
-                signal: AbortSignal.timeout(10_000),
-                headers: { 'Cache-Control': 'no-cache' },
-              });
-
-              const [home, version] = await Promise.all([
-                fetch(`${base}/?${query}`, options()),
-                fetch(`${base}/version.json?${query}`, options()),
-              ]);
-
-              console.log(
-                `Tentativa ${attempt}: página=${home.status}, versão=${version.status}`
-              );
-
-              if (!home.ok || !version.ok) {
-                throw new Error('Hosting ainda não respondeu com sucesso');
-              }
-
-              const data = await version.json();
-              if (data.sha !== expected) {
-                throw new Error(`Versão recebida: ${data.sha}; esperada: ${expected}`);
-              }
-
-              console.log(`Smoke aprovado para o commit: ${expected}`);
+              await Promise.all(bases.map(async base => {
+                const query = `smoke=${expected}-${Date.now()}`;
+                const options = () => ({
+                  signal: AbortSignal.timeout(10_000),
+                  headers: { 'Cache-Control': 'no-cache' },
+                });
+                const [home, version] = await Promise.all([
+                  fetch(`${base}/?${query}`, options()),
+                  fetch(`${base}/version.json?${query}`, options()),
+                ]);
+                console.log(`Tentativa ${attempt}: ${base}, página=${home.status}, versão=${version.status}`);
+                if (!home.ok || !version.ok) {
+                  throw new Error(`Hosting indisponível: ${base}`);
+                }
+                const data = await version.json();
+                if (data.sha !== expected) {
+                  throw new Error(`Versão incorreta em ${base}: ${data.sha}`);
+                }
+              }));
+              console.log(`Smoke aprovado em todos os endereços para o commit: ${expected}`);
               process.exit(0);
             } catch (error) {
               console.log(`Aguardando publicação: ${error.message}`);
             }
-
             await new Promise(resolve => setTimeout(resolve, 5_000));
           }
-
           throw new Error('Smoke falhou: versão esperada indisponível após 3 minutos');
           NODE
 

@@ -1,0 +1,17 @@
+{
+  "projects": {
+    "default": "carbontrace-c6fd6"
+  },
+  "targets": {
+    "carbontrace-c6fd6": {
+      "hosting": {
+        "original": [
+          "carbontrace-c6fd6"
+        ],
+        "principal": [
+          "carbontrace-g5"
+        ]
+      }
+    }
+  }
+}
