@@ -146,8 +146,25 @@ test('cadastro destaca unidade e abre coleta na loja selecionada', async ({ page
   await setupApi(page); await login(page, '/unidades');
   await page.getByLabel('Nome', { exact: true }).fill('Loja Norte');
   await page.getByLabel('Cidade', { exact: true }).fill('São Paulo');
-  await page.getByLabel('UF', { exact: true }).fill('sp');
   await page.getByLabel('Código da unidade').fill('norte');
+  const uf = page.getByRole('combobox', { name: 'UF', exact: true });
+  await page.getByRole('button', { name: 'Cadastrar', exact: true }).click();
+  await expect(uf).toHaveAttribute('aria-invalid', 'true');
+  await uf.click();
+  await expect(page.getByRole('option')).toHaveCount(27);
+  await page.locator('#cadastro-unidade').screenshot({ path: testInfo.outputPath('uf-desktop.png'), animations: 'disabled' });
+  await uf.fill('nao existe');
+  await expect(page.getByText('Nenhuma UF encontrada. Tente outra busca.')).toBeVisible();
+  await uf.press('Escape');
+  await expect(uf).toHaveValue('');
+  await uf.fill('sao paulo');
+  await expect(page.getByRole('option', { name: /São Paulo/ })).toBeVisible();
+  await uf.press('ArrowUp');
+  await uf.press('Enter');
+  await expect(uf).toHaveValue('SP');
+  await expect(uf).not.toHaveAttribute('aria-invalid', 'true');
+  await page.reload();
+  await expect(uf).toHaveValue('SP');
   await page.getByRole('button', { name: 'Cadastrar', exact: true }).click();
   await expect(page.getByText('✓ Unidade cadastrada.')).toBeVisible();
   const card = page.getByRole('listitem').filter({ hasText: 'Loja Norte' });
@@ -162,6 +179,30 @@ test('cadastro destaca unidade e abre coleta na loja selecionada', async ({ page
   await card.getByRole('button', { name: 'Registrar consumo →' }).click();
   await expect(page).toHaveURL(/\/consumos$/);
   await expect(page.getByLabel('Loja', { exact: true })).toHaveValue('u-1');
+});
+
+test.describe('seletor de UF no celular', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('edita a UF por toque e descarta uma busca sem seleção', async ({ page }, testInfo) => {
+    await setupApi(page);
+    await login(page, '/unidades');
+    await page.getByRole('button', { name: 'Editar unidade' }).tap();
+    const uf = page.getByRole('combobox', { name: 'UF', exact: true });
+    await expect(uf).toHaveValue('DF');
+    await page.getByRole('button', { name: 'Abrir lista de UFs' }).tap();
+    await expect(page.getByRole('option')).toHaveCount(27);
+    await page.locator('#cadastro-unidade').screenshot({ path: testInfo.outputPath('uf-mobile.png'), animations: 'disabled' });
+    await uf.fill('parana');
+    await uf.press('Tab');
+    await expect(uf).toHaveValue('DF');
+    await uf.fill('pr');
+    await page.getByRole('option', { name: /Paraná/ }).tap();
+    await expect(uf).toHaveValue('PR');
+    await page.getByRole('button', { name: 'Salvar alterações' }).tap();
+    await expect(page.getByText('✓ Unidade atualizada.')).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Loja Centro' })).toContainText('Brasília / PR');
+  });
 });
 
 test('falha de conexão abre detalhes e permite tentar novamente', async ({ page }) => {
