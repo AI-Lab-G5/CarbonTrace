@@ -34,6 +34,7 @@ test('J1-J3 real: cadastro, consumo, recarga, fator original e logout', async ({
  await page.getByLabel('Nome',{exact:true}).fill(`Loja ${suffix}`);
  await page.getByLabel('Código da unidade').fill(`loja-${suffix}`);
  await page.getByLabel('Cidade',{exact:true}).fill('Brasilia'); await page.getByLabel('UF',{exact:true}).fill('DF');
+ await page.getByRole('option', { name: /Distrito Federal/ }).click();
  await page.getByRole('checkbox', {name:'Eletricidade'}).check();
  await page.getByRole('button',{name:'Cadastrar',exact:true}).click();
  await expect(page.getByText('✓ Unidade cadastrada.')).toBeVisible();

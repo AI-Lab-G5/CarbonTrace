@@ -7,16 +7,19 @@ import { LoadingCards } from '@/components/LoadingCards';
 import { ActionDialog } from '@/components/ActionDialog';
 import { StatusIcon } from '@/components/StatusIcon';
 import { FormFeedback } from '@/components/FormFeedback';
+import { UfSelect } from '@/components/UfSelect';
 
 export function UnidadesPage() {
   const j = useJornadasContext();
   const navigate = useNavigate();
   const [editing, setEditing] = useState<Unidade>();
+  const [editingUf, setEditingUf] = useState('');
   const [deactivating, setDeactivating] = useState<Unidade>();
   const formHeading = useRef<HTMLHeadingElement>(null);
   function startEditing(unit: Unidade) {
     j.beginUnitForm();
     setEditing(unit);
+    setEditingUf(unit.uf);
     formHeading.current?.focus();
   }
   return <>
@@ -51,13 +54,18 @@ export function UnidadesPage() {
         <fieldset disabled={j.busy || j.unitsLoading || Boolean(j.unitsError)} className="journey-fields">
           <div className="grid">
             {(['nome', 'cidade', 'uf', 'codigo'] as const).filter(name => !editing || name !== 'codigo').map(name => {
-              const labels = { nome: 'Nome', cidade: 'Cidade', uf: 'UF', codigo: 'Código da unidade' };
+              if (name === 'uf') return <UfSelect key={name} value={editing ? editingUf : j.unitDraft.uf}
+                error={j.invalidFields.uf} onChange={uf => {
+                  if (editing) { setEditingUf(uf); j.clearFieldError('uf'); }
+                  else j.updateUnitDraft('uf', uf);
+                }}/>;
+              const labels = { nome: 'Nome', cidade: 'Cidade', codigo: 'Código da unidade' };
               const inputValue = editing ? { defaultValue: editing[name] ?? '' } : { value: j.unitDraft[name] };
               return <div className="form-field" key={name}>
                 <label htmlFor={`unit-${name}`}>{labels[name]}</label>
                 <input id={`unit-${name}`} name={name} required
-                  maxLength={name === 'uf' ? 2 : name === 'codigo' ? 40 : 120}
-                  minLength={name === 'uf' ? 2 : undefined}
+                  maxLength={name === 'codigo' ? 40 : 120}
+                  placeholder={name === 'codigo' ? 'Ex.: sp-001' : undefined}
                   {...inputValue}
                   onChange={event => {
                     if (editing) j.clearFieldError(name);
