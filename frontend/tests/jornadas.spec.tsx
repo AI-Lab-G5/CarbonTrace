@@ -30,6 +30,7 @@ test('cadastro envia dados normalizados e confirma sucesso', async () => {
  fireEvent.change(screen.getByLabelText('Nome'),{target:{value:' Loja Centro '}});
  fireEvent.change(screen.getByLabelText('Cidade'),{target:{value:' Brasilia '}});
  fireEvent.change(screen.getByLabelText('UF'),{target:{value:'df'}});
+ fireEvent.click(screen.getByRole('option', { name: /Distrito Federal/ }));
  fireEvent.change(screen.getByLabelText('Código da unidade'),{target:{value:'centro'}});
  fireEvent.click(screen.getByRole('button',{name:'Cadastrar'}));
  expect(await screen.findByText(/Unidade cadastrada/)).toBeVisible();
@@ -263,6 +264,7 @@ test('conflito 409 no código mantém o formulário preenchido', async () => {
  for (const [label, value] of [['Nome', 'Loja Centro'], ['Cidade', 'Brasília'], ['UF', 'DF'], ['Código da unidade', 'centro']]) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
  }
+ fireEvent.click(screen.getByRole('option', { name: /Distrito Federal/ }));
  fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
  expect(await screen.findByRole('alert')).toHaveTextContent('Informe outro código');
  expect(screen.getByLabelText('Código da unidade')).toHaveValue('centro');

@@ -150,3 +150,36 @@ button:disabled { transform: none; }
 .unit-checkboxes { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; margin-block: .75rem; }
 .unit-checkboxes label { flex-direction: row; align-items: center; min-height: 44px; }
 .unit-checkboxes input { accent-color: var(--accent); }
+
+.uf-select { position: relative; }
+.uf-select input[role="combobox"] { width: 100%; padding-inline-end: 3rem; }
+.uf-select-toggle {
+  position: absolute; inset: 0 0 auto auto; display: grid; place-items: center;
+  width: 44px; height: 100%; max-height: 3rem; padding: 0;
+  border: 0; border-radius: 10px; background: transparent; color: var(--muted); cursor: pointer;
+}
+.uf-select-toggle:hover { color: var(--text); }
+.uf-select-toggle:disabled { cursor: default; }
+.uf-select-toggle::after {
+  content: ''; width: .48rem; height: .48rem;
+  border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg);
+}
+.uf-select-toggle[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
+.uf-select-menu {
+  position: absolute; z-index: 3; inset: calc(100% + .35rem) 0 auto;
+  background: var(--bg-soft); border: 1px solid var(--control-border); border-radius: 10px;
+  box-shadow: 0 8px 20px #0008;
+}
+.uf-select-menu ul {
+  position: relative; max-height: min(16rem, 42dvh); overflow-y: auto;
+  overscroll-behavior: contain; margin: 0; padding: .25rem; list-style: none;
+}
+.uf-select-menu li {
+  display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .25rem; align-items: center;
+  min-height: 44px; margin: 0; padding: .35rem .5rem; border-radius: 6px; font-size: .875rem; cursor: pointer;
+}
+.uf-select-menu li > :first-child { font-weight: 700; }
+.uf-select-menu li[aria-selected="true"] { color: var(--accent); }
+.uf-select-menu li:hover, .uf-select-menu li[data-active] { background: var(--surface-selected); }
+.uf-select-menu li[data-active] { outline: 1px solid var(--control-border-hover); outline-offset: -1px; }
+.uf-select-menu p { margin: 0; padding: 0 .75rem .65rem; color: var(--muted); font-size: .875rem; }

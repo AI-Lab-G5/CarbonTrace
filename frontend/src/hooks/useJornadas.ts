@@ -5,6 +5,7 @@ import { FONTES_APROVADAS, type Consumo, type Fator, type Pagina, type Revisao, 
 import { decimalInput } from '@/utils/decimal';
 import { fieldErrors, FormValidationError, type FieldErrors } from '@/utils/validation';
 import { readDraft, writeDraft } from '@/utils/drafts';
+import { ufOptions } from '@/utils/ufs';
 
 function emptyUnitDraft(uid?: string) {
   return {
@@ -204,7 +205,10 @@ export function useJornadas(user: User, expired: () => void) {
       if (!editing && (!codigo || codigo.includes('/'))) fields.codigo = 'Informe um código sem barras.';
       if (!input.nome) fields.nome = 'Informe o nome da unidade.';
       if (!input.cidade) fields.cidade = 'Informe a cidade da unidade.';
-      if (!/^[A-Z]{2}$/.test(input.uf)) fields.uf = 'Informe a UF com duas letras, como DF ou SP.';
+      const unchangedLegacyUf = /^[A-Z]{2}$/.test(input.uf) && input.uf === editing?.uf?.trim().toUpperCase();
+      if (!unchangedLegacyUf && !ufOptions.some(([code]) => code === input.uf)) {
+        fields.uf = 'Selecione uma UF da lista.';
+      }
       if (Object.keys(fields).length) throw new FormValidationError(fields);
       if (editing) {
         const updated = await api<Unidade>(`/v1/unidades/${encodeURIComponent(editing.id)}`, {
