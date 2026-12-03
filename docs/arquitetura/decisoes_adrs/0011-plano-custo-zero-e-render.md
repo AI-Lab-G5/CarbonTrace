@@ -55,3 +55,33 @@ Manter a publicação do CarbonTrace estritamente em **custo zero**, sem cartão
 ## Evidência de aprovação das exceções
 
 > **Pendência aberta:** a evidência formal de aprovação das exceções do Plano Custo Zero pelo professor (junto ao PO) deve permanecer vinculada nas issues **#33** e **#34**. Enquanto não houver link/print dessa aprovação formal, o item permanece registrado como pendência aberta e não como exceção tacitamente encerrada.
+
+## Complemento — preview com infraestrutura compartilhada
+
+Proposta técnica de Luis para manter um projeto Firebase e um serviço
+Render: publicar o frontend dos PRs no canal fixo `homolog`, utilizando
+as mesmas configurações públicas Firebase e a API de produção.
+A implementação e as evidências passam por revisão no PR correspondente.
+
+- O canal oferece outra versão do frontend; Auth, Firestore e API são
+  compartilhados com produção. Não há isolamento físico de dados.
+- A API disponível no preview é a versão publicada na main; alterações
+  de backend do PR são verificadas localmente e pelo CI.
+- Utilizar conta ligada a uma empresa dedicada a testes, sem dados reais.
+  CORS não restringe uma conta a essa empresa; o vínculo e as permissões
+  continuam sendo verificados pela autorização da API.
+- Nenhuma credencial Admin é incluída no bundle do frontend.
+- O build exige configuração completa e valida o compartilhamento com o
+  projeto/API definidos no workflow; configuração inválida falha no CI.
+- Publicações do canal usam uma fila única. O último deploy substitui
+  o anterior; o link é compartilhado entre os PRs. Conferir `version.json`
+  e registrar o SHA antes dos testes; o canal expira após sete dias
+  sem renovação por deploy.
+- Após a primeira publicação, registrar o hostname exato do canal em
+  Firebase Auth > Authorized domains, sem protocolo ou caminho.
+- Acrescentar a origem HTTPS exata do canal ao `CORS_ORIGINS` do Render,
+  preservando as origens existentes. Não usar curingas nessa lista.
+- Validar login, consulta e gravação com a conta dedicada e conferir
+  o preflight com `Idempotency-Key`, registrando PR, CI, URL e SHA.
+- A CA-02 permanece pendente até essa validação funcional. Este
+  complemento não substitui o vínculo da aprovação do professor em #33/#34.

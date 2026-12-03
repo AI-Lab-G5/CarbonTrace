@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 
 const env = process.env;
 const required = [
@@ -6,44 +6,45 @@ const required = [
   'VITE_FIREBASE_AUTH_DOMAIN', 'VITE_API_BASE_URL',
 ];
 
-function apiHost(address) {
+function apiUrl(address) {
   const url = new URL(address);
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
     throw new Error('VITE_API_BASE_URL deve ser uma URL HTTPS da API.');
   }
-  return url.hostname.toLowerCase().replace(/\.$/, '');
+  return url.href.replace(/\/$/, '');
 }
 
-const preview = env.HOSTING_TARGET === 'preview';
-let directory = 'dist';
-if (preview && required.every(name => !env[name])) {
-  // Substitui também canais existentes que já receberam um bundle de produção.
-  directory = 'preview-indisponivel';
-  mkdirSync(directory, { recursive: true });
-  writeFileSync(`${directory}/index.html`, `<!doctype html>
-<html lang="pt-BR"><meta charset="utf-8"><title>Preview CarbonTrace</title>
-<h1>Preview indisponível</h1><p>O ambiente de homologação ainda não foi configurado.</p></html>`);
-  console.log('O canal do PR receberá apenas o aviso de homologação indisponível.');
-} else if (env.HOSTING_TARGET !== 'ci') {
+const target = env.HOSTING_TARGET;
+if (!['ci', 'preview', 'production'].includes(target)) {
+  throw new Error('HOSTING_TARGET inválido.');
+}
+
+if (target !== 'ci') {
   for (const name of required) {
     if (!env[name]?.trim() || env[name] !== env[name].trim()) {
-      throw new Error(`Configure ${preview ? 'PREVIEW_' : ''}${name} para publicação.`);
+      throw new Error(`Configure ${name} para publicação.`);
     }
   }
   if (env.VITE_AUTH_MODE !== 'firebase' || env.VITE_FIREBASE_PROJECT_ID.startsWith('demo-')) {
     throw new Error('A publicação requer Firebase Auth em um projeto real.');
   }
-  const host = apiHost(env.VITE_API_BASE_URL);
-  if (preview) {
-    const productionHosts = [env.RENDER_API_URL, env.PRODUCTION_API_URL].filter(Boolean).map(apiHost);
-    const productionDomains = [env.PRODUCTION_AUTH_DOMAIN,
-      `${env.HOSTING_PROJECT}.firebaseapp.com`, `${env.HOSTING_PROJECT}.web.app`];
-    if (productionHosts.includes(host) || env.VITE_FIREBASE_PROJECT_ID === env.HOSTING_PROJECT ||
-        env.VITE_FIREBASE_PROJECT_ID === env.PRODUCTION_PROJECT_ID ||
-        env.VITE_FIREBASE_API_KEY === env.PRODUCTION_API_KEY ||
-        productionDomains.includes(env.VITE_FIREBASE_AUTH_DOMAIN.toLowerCase())) {
-      throw new Error('O preview requer uma API e um projeto Firebase separados da produção.');
+
+  const api = apiUrl(env.VITE_API_BASE_URL);
+  if (target === 'preview') {
+    if (env.PREVIEW_SHARED_INFRASTRUCTURE !== 'true') {
+      throw new Error('O preview compartilhado requer configuração explícita; veja o ADR-011.');
     }
+    if (
+      env.VITE_FIREBASE_PROJECT_ID !== env.HOSTING_PROJECT ||
+      env.VITE_FIREBASE_PROJECT_ID !== env.PRODUCTION_PROJECT_ID ||
+      env.VITE_FIREBASE_API_KEY !== env.PRODUCTION_API_KEY ||
+      env.VITE_FIREBASE_AUTH_DOMAIN !== env.PRODUCTION_AUTH_DOMAIN ||
+      api !== apiUrl(env.PRODUCTION_API_URL) ||
+      api !== apiUrl(env.RENDER_API_URL)
+    ) {
+      throw new Error('O preview deve usar o projeto Firebase e a API definidos para produção.');
+    }
+    console.log('Preview compartilhado: utilizar somente conta e empresa dedicadas aos testes.');
   }
 }
-appendFileSync(env.GITHUB_OUTPUT, `directory=${directory}\n`);
+appendFileSync(env.GITHUB_OUTPUT, 'directory=dist\n');
