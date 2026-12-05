@@ -1,0 +1,90 @@
+# Relatório formal de QA — CP4 / issue #50
+
+**Candidato de código:** `56d2efa3b22ec58ab87757aeb3d7e71065d3231c`, branch DevOps, baseado em `main` `6dd39332bbd4bbd260aecbd40fdd39ce31ad19f9`.
+
+**Consolidação:** 05/12/2026. Os arquivos preservam os timestamps UTC emitidos pelas ferramentas; não se deve interpretar o nome da pasta como data de deploy. Este é um relatório candidato local, ainda não o aceite pós-deploy do mesmo SHA em produção. O commit documental posterior acrescenta evidências e testes do gate, sem mudança de comportamento do produto.
+
+**Responsável pela execução:** QA/DevOps, a pedido de Felipe Moreira. Revisão de severidade com Thomas e ensaio operacional com Luís ainda precisam de confirmação registrada. Não fecha automaticamente a issue #50.
+
+## Ambiente, comandos e artefatos
+
+Python 3.12, Node 24, Linux Cloud, Chromium do sistema, Docker Compose com Auth e Firestore Emulator (`demo-carbontrace`). Portas locais: API 18000, Firestore 18080, Auth 19099 e frontend Vite 3000. Imagens oficiais Python/Node com dependências montadas em override temporário: o build integral com armazenamento Docker VFS excedeu o disco disponível. Nenhuma carga foi dirigida à nuvem.
+
+Comandos reproduzíveis e limites: [qa/README.md](../../qa/README.md) e [cenário k6](../../qa/k6/README.md). Os artefatos selecionados estão em [evidencias/56d2efa](evidencias/56d2efa). Fixtures com tokens, credenciais e backup de dados não são publicadas.
+
+| Validação | Resultado observado | Evidência |
+| --- | --- | --- |
+| Backend completo após atualização de dependências | 593 aprovados; 2 avisos, sem falhas | [JUnit](evidencias/56d2efa/junit-backend.xml) |
+| Cobertura global | 1535/1613 linhas = 95,16%; alvo 60% | [Cobertura XML](evidencias/56d2efa/coverage.xml) |
+| Domínio | 339/342 linhas = 99,12%; alvo 80% | Mesmo XML, apenas `dominio/` |
+| Ferramentas QA | 10 aprovados; tipos de backup, arquivo exclusivo/privado e gate com exit code de aprovação/reprovação | [JUnit QA](evidencias/56d2efa/junit-qa-tools.xml) |
+| Frontend | ESLint, 74 Vitest + 2 testes decimais e build aprovados | Comandos em QA; conferir novamente no CI do PR |
+| Auditoria Python resolvida de requirements | Zero vulnerabilidades conhecidas | [pip-audit](evidencias/56d2efa/pip-audit-resolved.json) |
+| Auditoria npm, incluindo desenvolvimento | Zero altas/críticas; exit code 0 | [npm audit](evidencias/56d2efa/npm-audit.json) |
+| Security Rules e backend explícito | 9 aprovados, nenhum skip | [JUnit deny-all](evidencias/56d2efa/junit-deny-all.xml) |
+| J4 integrado | Todos os oito grupos aprovados | [Log J4](evidencias/56d2efa/j4-emulador.log) |
+| E2E reais J1–J5 e interrupção/recuperação da API | 3 aprovados | [JUnit E2E](evidencias/56d2efa/junit-e2e.xml), [log](evidencias/56d2efa/e2e-real.log) |
+| UI + E2E reais, rodada conjunta | 14 aprovados, 1 comparação visual divergente | Ver limitações abaixo; não declarada como suíte inteira verde |
+
+## 1. Partições de equivalência e valores de fronteira (EP/BVA)
+
+A suíte backend cobre competência inválida, decimais negativos/zero/positivos, unidade e fonte incompatíveis, conversões, arredondamento HALF_EVEN e limites de paginação. O roteiro J4 confere soma decimal exata, zero explícito versus coleta ausente, menos de três elegíveis, mediana zero e desvios exatamente ±50% sem alerta versus estritamente maiores com alerta. A suíte real confirma a recusa de quantidade negativa e o fluxo de correção/cancelamento.
+
+Referências: `test_api_validacao.py`, `test_dominio_numeros.py`, `test_dominio_calculo.py`, `test_dominio_agregacao.py` e `backend/scripts/validar_j4_emulador.py`.
+
+## 2. Contrato OpenAPI e integração com emuladores
+
+O CI conserva o lint Redocly do contrato normalizado em `docs/api/openapi.yaml`. A suíte backend valida schemas/respostas e as jornadas reais percorrem API, Auth e Firestore Emulator. Os resultados reais não são confundidos com os testes de interface que interceptam HTTP. O lint local Redocly aprovou o contrato estático, com quatro warnings; divergência entre contrato estático e schema gerado deve ser revisada antes do aceite final.
+
+## 3. Autorização e isolamento
+
+`test_autorizacao.py` exige inventário de todas as rotas, autenticação, papel permitido/recusado e respostas sem detalhes internos; `test_isolamento_tenant.py` cobre acesso entre empresas, incluindo snapshots e exportações. A suíte real confirma conta B sem acesso ao lançamento da conta A e exportação alheia recusada. As Security Rules recusam acesso direto mesmo com usuário autenticado (9 casos reais com emulador).
+
+“100%” refere-se ao inventário automatizado de rotas e à matriz coberta; não é uma declaração de ausência absoluta de vulnerabilidades. Segurança de dependências é verificada separadamente pelo gate.
+
+## 4. Falhas, timeouts e cold start
+
+O teste real interrompe somente o backend Compose desta execução, confere a interface indisponível e sua recuperação após reinício. Testes de readiness cobrem falha da dependência e recuperação, timeout Firestore 3 s sem retries; CORS permite `Idempotency-Key` e recusa origem desconhecida.
+
+**Cold start real do Render:** Felipe relatou retomada em 18 segundos, sem falha, na validação anterior do CP3. É evidência histórica relatada pelo executor, sem novo cronômetro anexado nesta rodada. Não substitui medição do candidato publicado. Antes de novo ensaio, pausar o monitor de 5 minutos e coordenar ausência de tráfego; reativá-lo ao concluir. Não declarar inatividade de 15 minutos enquanto o monitor estiver acessando `/readyz`.
+
+## 5. Carga local k6
+
+20 VUs por 60 s, instância inicializada, 2210 iterações, 8843 requisições HTTP e 8840 checks aprovados. Nenhuma falha HTTP. p95 leituras **290,20 ms** (limite 800); p95 escritas **132,47 ms** (limite 1500). Um smoke J4 ocorreu brevemente em paralelo; os limites passaram também com esse tráfego adicional.
+
+[Resumo k6](evidencias/56d2efa/k6-summary.json) e [log](evidencias/56d2efa/k6.log). Os Trends combinam os endpoints de leitura/escrita do cenário, não representam cada endpoint individual nem desempenho da instância Free do Render.
+
+## 6. E2E, regressão, concorrência e pós-deploy
+
+E2E real: login, cadastro, negativo recusado, consumo com chave de idempotência, recarga, fator original, autoria, correção, cancelamento, desativação, logout, isolamento, geração de snapshots, filtros, versões preservadas, CSV/PDF e recuperação real da API. Testes backend incluem regressões de concorrência/idempotência e congelamento de snapshots; os 593 casos passaram.
+
+Os arquivos [CSV](evidencias/56d2efa/exemplo-snapshot.csv) e [PDF](evidencias/56d2efa/exemplo-snapshot.pdf) foram baixados da API local real pela jornada J5. Contêm dados sintéticos e fator de fixture `qa`: total **400.000 kg CO₂e**, mediana **100.000**, regiões **200.000/200.000**. O PDF foi reaberto com pypdf e o CSV inspecionado. Não são documentos de produção nem fatores homologados.
+
+Lighthouse de Heitor: [cinco relatórios](../frontend/evidencias/cp4/lighthouse/) e [contexto da execução](../frontend/evidencias/cp4/validacao.md). Evidenciam **acessibilidade 100/100** nas rotas testadas na rodada anterior. Não representam performance 100/100 nem nova auditoria em produção deste candidato. Repetir na versão publicada para o aceite final que exigir essa referência.
+
+[Smoke público da baseline 6dd3933](evidencias/56d2efa/smoke-producao-6dd3933.json): os dois sites e versões, healthz e readyz responderam corretamente; duração da sonda 1,82 s. Essa duração não é cold start ou tempo de rollback. O candidato 56d2efa ainda não foi publicado.
+
+### Limitação visual encontrada
+
+A rodada conjunta teve 14 aprovações e 1 falha no snapshot desktop de `ui.spec.ts:397`. A imagem de referência foi produzida em outro ambiente de navegador; a execução usou Chromium do sistema, sem versão Playwright fixada. A causa não está isolada entre renderização do ambiente e regressão visual. Não atualizar o golden automaticamente. Reexecutar com a versão de navegador Playwright esperada e submeter o diff ao responsável frontend antes de declarar a suíte visual aprovada. Os três E2E reais passaram separadamente depois dessa rodada.
+
+## Pipeline e prova controlada
+
+O código implementa mínimos global/domínio, auditorias bloqueantes e upload de artefatos com `always()`. Hosting e Render incluem `security-audit` em `needs`. A auditoria Python inicial encontrou alertas em fpdf2, pytest, pypdf e Starlette; as dependências foram atualizadas e os 593 testes repetidos. Nenhuma exceção CVE foi adicionada.
+
+**CA-02 pendente de publicação:** Git HTTPS e API GitHub recusaram escrita nesta integração (HTTP 403). Não há PR de falha controlada nem run remoto criado nesta rodada. Após reconectar, abrir PR draft específico com teste deliberadamente falho, confirmar `test-backend=failure`, `hosting=skipped` e artefato JUnit presente, guardar links e fechar sem merge. Render é excluído de qualquer PR pela condição do evento; seu `skipped` isoladamente não prova bloqueio por teste. A garantia de produção exige também revisar `needs` e os checks obrigatórios da branch.
+
+## Checklist honesto de aceite
+
+- CA-01: implementação e verificações locais prontas; CI remoto e proteção de branch a confirmar.
+- CA-02: aguardando acesso de escrita para PR de prova e execução remota.
+- CA-03: executada e aprovada localmente, com contexto acima.
+- CA-04: relatório, exemplos e rastreabilidade preparados; faltam revisão da diferença visual, aceite com Thomas e provas do candidato publicado.
+- CA-05: runbook e ferramenta prontos; **rollback real e backup de produção pendentes**, a executar por Felipe e Luís no computador de Felipe. Não se alterou produção nesta tarefa.
+- CA-06: auditoria formal baseada nas capturas datadas de 02/12, com top 3, contenção e contingência; atualizar os painéis se o aceite exigir posição financeira de 05/12.
+
+A issue deve permanecer aberta até os responsáveis anexarem as evidências restantes.
+
+## Backup sintético da ferramenta
+
+A execução adicional no emulador exportou **9.023 documentos**, com SHA256 `3b74d5c70a2ec4a47d47cfc9eafe8766bf156e4152b5573781ede851b7e72469`. O JSON privado ficou fora dos artefatos versionados. Este teste comprova a ferramenta contra o emulador; não constitui backup de produção nem prova de restauração.

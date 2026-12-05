@@ -1,4 +1,4 @@
-# Rastreabilidade de requisitos e testes — CP3
+# Rastreabilidade de requisitos e testes — CP3 e CP4
 
 **Atualização:** 03/12/2026
 
@@ -7,6 +7,27 @@
 **Issue:** [#37](https://github.com/AI-Lab-G5/CarbonTrace/issues/37)
 
 **Relatório:** [Resultados e pendências do CP3](relatorio-testes-v1.md)
+
+## Matriz candidata CP4 — issue #50
+
+**Código avaliado:** `56d2efa`; [relatório formal e limites de aceite](testes/relatorio-56d2efa.md). Esta seção atualiza a rodada local; o histórico CP3 abaixo conserva seu contexto e não representa pendências atuais da issue #37, que já foi encerrada.
+
+| ID vigente no backlog | Comportamento e evidência automatizada | Resultado local / limite de aceite |
+| --- | --- | --- |
+| CT-M01 | Cadastro, duplicidade, edição, fontes e desativação: `test_api_unidades_j1.py`, `real.spec.ts` | Aprovados; confirmação pública do candidato pendente |
+| CT-M02 | Inventário de rotas, papéis, duas empresas e Rules: `test_autorizacao.py`, `test_isolamento_tenant.py`, `qa/test_deny_all.py` | Suíte backend e 9 casos deny-all aprovados |
+| CT-M03 | Competência, zero, tetos, medidas, duplicidade e janela idempotente: `test_api_validacao.py`, `test_api_idempotencia.py` | Aprovados; avaliação de usabilidade com três participantes não foi executada nesta rodada |
+| CT-M04 | Vigência/imutabilidade de fatores: `test_api_consumos.py`, `test_seed.py` | Aprovados; exemplos exportados usam fator sintético `qa` |
+| CT-M05 | Decimal, conversão, reprodução e arredondamento: `test_dominio_calculo.py`, `test_dominio_numeros.py`, E2E real | Aprovados; resultado original preservado após correção |
+| CT-M06 | Aprovação, fechamento e reabertura | ID reservado e fora do MVP, conforme backlog; não implementado nem marcado aprovado |
+| CT-M07 | Correção com motivo/revisão-base e concorrência: `test_api_revisoes.py`, `test_concorrencia.py`, E2E real | Aprovados |
+| CT-M08 | Snapshot, competência, macrorregião, filtros, paginação e totais: `test_api_snapshots.py`, `validar_j4_emulador.py` | Aprovados; total 400, regiões 200/200 e versões preservadas |
+| CT-M09 | Origem, autor, data e fator: `test_api_autoria.py`, testes de consumo e reprodução | Aprovados; conferência manual pelo PO de cinco exemplos permanece distinta da cobertura automatizada |
+| CT-M10 | CSV/PDF do mesmo snapshot e reexportação: `test_api_exportacao_csv.py`, `test_api_exportacao_pdf.py`, E2E real J5 | Aprovados; exemplos CSV/PDF anexados ao relatório |
+| CT-M11 | Cancelamento lógico, motivo, histórico e reserva da chave: suíte de revisões e idempotência, E2E real | Aprovados; cancelamento não apaga origem |
+| CT-M12 | Elegibilidade, ranking, mediana, zero e ±50%: `test_dominio_agregacao.py`, roteiro J4 | Aprovados; alerta usa desvio antes do arredondamento |
+
+Os IDs e a exclusão CT-M06 foram conferidos no [backlog vigente](https://github.com/AI-Lab-G5/documentacao/blob/main/docs/backlog/MoSCoW.md). Cobertura não equivale ao aceite integral de uma história. CI remoto, comparação visual, revisão com Thomas e candidato publicado são acompanhados no relatório. Rollback e backup de produção serão executados por Felipe e Luís, conforme [runbook](runbook-rollback.md).
 
 ## Referências e limites da avaliação
 

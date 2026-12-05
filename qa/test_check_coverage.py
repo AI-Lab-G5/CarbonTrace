@@ -37,3 +37,21 @@ def test_empty_report_does_not_pass(tmp_path):
     xml.write_text("<coverage/>")
     with pytest.raises(ValueError):
         gate.domain_coverage(xml)
+
+
+@pytest.mark.parametrize("hits,expected", [("0", 1), ("1", 0)])
+def test_cli_enforces_threshold(tmp_path, hits, expected):
+    import subprocess
+    import sys
+
+    xml = tmp_path / "coverage.xml"
+    xml.write_text(
+        f'<coverage><class filename="dominio/calculo.py"><lines><line hits="{hits}"/></lines></class></coverage>'
+    )
+    result = subprocess.run(
+        [sys.executable, str(Path(gate.__file__)), str(xml), "--minimum", "80"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == expected

@@ -128,3 +128,33 @@ Permanecem pendentes:
 - **02/12/2026:** conferência atual de Spark, faturamento, Render,
   cotas e monitoramento. Os registros desta data são retestes atuais,
   sem retroagir sua execução ao checkpoint de novembro.
+
+## Auditoria formal CP4 — issue #50
+
+**Consolidação documental:** 05/12/2026. **Data de observação dos painéis:** 02/12/2026. Não houve nova consulta autenticada de faturamento nesta rodada; os prints acima conservam suas datas. Responsável pelo registro: Felipe Moreira; confirmação operacional atual pelo titular da conta antes do fechamento.
+
+**Escopo:** um projeto Firebase Spark (dois sites Hosting no mesmo projeto, Auth e Firestore) e um serviço Render Free em workspace Hobby. Endereço principal atual: https://carbontrace-g5.web.app; o endereço original permanece publicado. O preview compartilha o projeto e a API e deve usar somente dados/contas de teste dedicados.
+
+**Custo observado:** US$ 0,00 no Render, acumulado de dezembro até 02/12. Firebase Spark sem conta de faturamento vinculada, conforme painel GCP. A evidência sustenta custo zero no recorte observado, não auditoria de todos os meses nem previsão garantida de consumo futuro.
+
+### Top 3 indicadores comparáveis de cota
+
+Ranking pelo percentual consumido entre os três indicadores Render com consumo e limite na mesma janela mensal exibida. Não é um ranking financeiro nem de todas as cotas Firebase.
+
+| Ordem | Recurso | Consumo/limite observado em 02/12 | Ocupação aproximada | Contenção |
+| --- | --- | --- | --- | --- |
+| 1 | Horas gratuitas de instância Render | 18,03 / 750 h | 2,404% | Uma API; não criar serviço extra nem adicionar rotinas para mantê-la acordada sem necessidade |
+| 2 | Tráfego Render | 2 MB / 5 GB | 0,04% (unidades decimais) | Paginação, reuso de snapshots e carga somente local |
+| 3 | Minutos de pipeline Render | 0 / 500 min | 0% | Evitar builds redundantes e manter deploy controlado pelo CI |
+
+Firestore teve aproximadamente 2,5 mil leituras, 11 gravações e 120 exclusões em 30 dias. A captura não permite inferir o pico diário ou a ocupação da cota diária. Armazenamento e tráfego Hosting não estão quantificados nessa evidência; os dois sites e o preview compartilham as cotas do projeto. Consultar esses indicadores antes de ampliar tráfego ou dados.
+
+### Procedimento de contenção e contingência
+
+1. Conferir painéis antes de demo e após mudanças de uso, mantendo evidência datada. Ao alcançar 80% de uma cota comparável, suspender cargas/validações de nuvem não essenciais e investigar origem; esse limiar é um procedimento da equipe, não um alerta já configurado no provedor.
+2. Perto de esgotamento ou indisponibilidade, preservar os dados e a versão publicada, interromper novas coletas de teste e usar demonstração local em emuladores. Esperar renovação da cota aplicável; não contratar upgrade automaticamente.
+3. Para erro de versão, seguir rollback dos dois sites e da API, com backup privado prévio e smoke de SHA. Não confundir rollback de código com restauração de banco.
+4. UptimeRobot verifica `/readyz` a cada cinco minutos; o teste de e-mail de 02/12 foi recebido. Não é teste de incidente real. Para medir cold start, coordenar pausa temporária desse monitor e reativá-lo ao fim.
+5. O preview `homolog` tem expiração; conferir validade e origem CORS antes da apresentação. Reutilizar a infraestrutura não cria isolamento de dados entre ambientes: usar tenant e conta de teste dedicados.
+
+As referências antigas a PR #66 em revisão são históricas: o preview compartilhado já teve validação funcional registrada. A aprovação das adaptações foi informada por Felipe como confirmada por Thomas; anexar a referência formal do professor ao ADR-011 sem inventar aprovação documental. CA-05 continua pendente de execução real por Felipe e Luís.
