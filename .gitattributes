@@ -1,0 +1,2 @@
+# Preservar CRLF original dos CSV exportados pela API.
+docs/testes/evidencias/**/*.csv -text whitespace=cr-at-eol

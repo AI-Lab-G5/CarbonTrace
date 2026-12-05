@@ -49,3 +49,6 @@ backups/
 **/.coverage*
 **/coverage.xml
 **/junit*.xml
+
+# Evidencias selecionadas e sanitizadas do relatorio formal.
+!docs/testes/evidencias/**/*.xml

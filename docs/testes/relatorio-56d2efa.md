@@ -66,7 +66,7 @@ Lighthouse de Heitor: [cinco relatórios](../frontend/evidencias/cp4/lighthouse/
 
 ### Limitação visual encontrada
 
-A rodada conjunta teve 14 aprovações e 1 falha no snapshot desktop de `ui.spec.ts:397`. A imagem de referência foi produzida em outro ambiente de navegador; a execução usou Chromium do sistema, sem versão Playwright fixada. A causa não está isolada entre renderização do ambiente e regressão visual. Não atualizar o golden automaticamente. Reexecutar com a versão de navegador Playwright esperada e submeter o diff ao responsável frontend antes de declarar a suíte visual aprovada. Os três E2E reais passaram separadamente depois dessa rodada.
+A rodada conjunta teve 14 aprovações e 1 falha no snapshot desktop de `ui.spec.ts:397`. A imagem de referência foi produzida em outro ambiente de navegador; a execução usou Chromium do sistema, sem versão Playwright fixada. A causa não está isolada entre renderização do ambiente e regressão visual. Não atualizar o golden automaticamente. Reexecutar com a versão de navegador Playwright esperada e submeter o diff ao responsável frontend antes de declarar a suíte visual aprovada. Os três E2E reais passaram separadamente depois dessa rodada. A repetição isolada confirmou altura esperada 2371 px versus 2393 px obtidos; [imagem atual](evidencias/56d2efa/dashboard-cp4-desktop-actual.png), [referência](evidencias/56d2efa/dashboard-cp4-desktop-expected.png) e [diff](evidencias/56d2efa/dashboard-cp4-desktop-diff.png) foram preservados para revisão.
 
 ## Pipeline e prova controlada
 
