@@ -29,6 +29,7 @@ import pytest
 PROJETO = os.environ.get("FIREBASE_PROJECT_ID", "demo-carbontrace")
 FIRESTORE = os.environ.get("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8080")
 AUTH = os.environ.get("FIREBASE_AUTH_EMULATOR_HOST", "127.0.0.1:9099")
+API = os.environ.get("CARBONTRACE_QA_API_URL", "http://127.0.0.1:8000").rstrip("/")
 
 # Caminho de dado real de cliente. Se a Rule for deny-all de verdade, o
 # cliente nem chega a saber se este documento existe.
@@ -202,11 +203,13 @@ def test_api_responde_com_dado_semeado(token_valido):
     """
     try:
         resposta = httpx.get(
-            "http://127.0.0.1:8000/v1/unidades",
+            f"{API}/v1/unidades",
             headers=_headers(token_valido),
             timeout=10.0,
         )
     except httpx.HTTPError:
+        if "CARBONTRACE_QA_API_URL" in os.environ:
+            raise  # Destino explicito deve falhar, nunca virar um pulo silencioso.
         # Sem a API no ar nao ha o que provar aqui. O job de CI sobe so o
         # emulador; a API e exercitada pelos 182 testes do backend.
         pytest.skip("API nao esta no ar (suba com docker compose up).")

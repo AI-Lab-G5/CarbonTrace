@@ -79,7 +79,9 @@ curl -fsS "https://carbontrace-c6fd6.web.app/version.json?smoke=$(date +%s)"
 ```bash
 cd firebase
 firebase use carbontrace-c6fd6
-firebase hosting:rollback
+# Selecione a release no historico do site original pelo Console.
+# Depois de restaurar o original e verificar seu SHA, replique-o no principal:
+firebase hosting:clone carbontrace-c6fd6:live carbontrace-g5:live --project carbontrace-c6fd6
 ```
 
 > **Pós-reversão no Git:** após restaurar o Hosting, abrir PR com `git revert <SHA_COM_PROBLEMA>` na `main` para impedir que o próximo push republica o código defeituoso.
@@ -97,7 +99,14 @@ firebase hosting:rollback
 ### Opção B — Redeploy imediato por SHA via Deploy Hook (emergência)
 
 ```bash
-curl -fsS -X POST "${RENDER_DEPLOY_HOOK}?ref=<SHA_SAUDAVEL>"
+# Defina ROLLBACK_SHA no ambiente com o SHA aprovado. Nao imprima o hook.
+node --input-type=module <<'NODE'
+const url = new URL(process.env.RENDER_DEPLOY_HOOK);
+url.searchParams.set('ref', process.env.ROLLBACK_SHA);
+const response = await fetch(url, {method: 'POST', signal: AbortSignal.timeout(30000)});
+if (!response.ok) throw new Error(`Render recusou o redeploy: HTTP ${response.status}`);
+console.log('Redeploy solicitado para o SHA aprovado.');
+NODE
 ```
 
 Acompanhe o progresso na aba **Events** / **Logs** do Render até o status **Live** (~3–8 min). Em seguida, abra PR com `git revert <SHA_COM_PROBLEMA>` na `main`.
@@ -105,13 +114,14 @@ Acompanhe o progresso na aba **Events** / **Logs** do Render até o status **Liv
 ### Opção C — Reversão completa via Git (mantém `main` + Hosting + Render sincronizados)
 
 ```bash
-git checkout main
-git pull origin main
+git fetch origin
+git switch -c rollback/revisao origin/main
 git revert <SHA_COM_PROBLEMA>
-git push origin main
+git push -u origin rollback/revisao
+# Abrir PR, obter revisao e CI aprovado; integrar pelo fluxo protegido.
 ```
 
-O workflow `.github/workflows/ci.yml` executará os 6 pré-requisitos (`lint`, `test-backend`, `lint-frontend`, `build-frontend`, `deny-all`, `gitleaks`) e publicará a versão revertida no Firebase Hosting e no Render automaticamente com smoke integrado.
+O workflow `.github/workflows/ci.yml` executará os pré-requisitos (`lint`, `test-backend`, `lint-frontend`, `build-frontend`, `deny-all`, `gitleaks`, `security-audit`) e publicará a versão revertida no Firebase Hosting e no Render automaticamente com smoke integrado.
 
 ---
 
@@ -153,3 +163,49 @@ curl -fsS "https://carbontrace-c6fd6.web.app/version.json?smoke=$(date +%s)"
 | **Fim da verificação pós-volta (`/healthz`, `/readyz`, `version.json`)** | _Pendente_ |
 | **Tempo total cronometrado** | _Pendente_ |
 | **Evidências (prints / logs / links de run CI)** | _Pendente — vincular também em `/docs/testes/relatorio-<sha>.md`_ |
+
+## 9. Procedimento do ensaio CP4 com dois sites
+
+**Preparado; nao executado por este PR.** A execucao em producao exige
+janela combinada com Felipe/Luis e acesso protegido aos paineis. A tabela
+anterior so recebe tempos e SHAs depois de uma execucao real.
+
+1. Conferir a versao atual nos dois sites e API com:
+   `python qa/smoke_publico.py --sha SHA_COMPLETO --output qa-results/antes.json`.
+2. Executar o backup privado do Firestore e guardar arquivo e hash fora do Git.
+   O exportador nao altera documentos; a leitura nao e transacional e deve
+   ocorrer em janela sem gravacoes concorrentes para um inventario consistente.
+3. Selecionar explicitamente um SHA anterior com CI verde e compatibilidade
+   de dados confirmada. Registrar os dois SHAs e iniciar o cronometro antes
+   do primeiro acionamento. Manter Auto-Deploy do Render desativado.
+4. No historico do site `carbontrace-c6fd6`, restaurar a release escolhida.
+   Conferir seu version.json. Se o site `carbontrace-g5` ainda nao possuir
+   essa release no historico, usar o comando hosting:clone da secao 5 para
+   publicar a mesma versao antiga no segundo site. Nao apagar nenhum site.
+5. No Render, restaurar o deploy do mesmo SHA pelo painel ou pelo hook
+   parametrizado da secao 6. Aguardar Live e registrar o fim do acionamento.
+6. Rodar o smoke com o SHA restaurado, nos dois sites e na API. O tempo do
+   smoke sozinho nao e o tempo total de recuperacao: incluir a espera de deploy.
+7. Voltar a versao atual aprovada nos dois sites e no Render; repetir o smoke
+   e confirmar que a aplicacao permaneceu no SHA previsto para a demo.
+8. Preencher secao 8 e o relatorio formal com data BRT, participantes,
+   inicio/fim, duracao, SHAs, resultados e links/capturas sem segredos.
+
+### Backup JSON no Spark
+
+Com credencial somente no ambiente local protegido e sem emuladores:
+
+```bash
+python qa/backup_firestore.py --project carbontrace-c6fd6 \
+  --confirm-project carbontrace-c6fd6 --allow-production-read \
+  --output backups/firestore-CP4.json
+```
+
+Usar `GOOGLE_APPLICATION_CREDENTIALS` apontando para o arquivo protegido;
+nao colar a chave no chat ou no terminal. O script cria arquivo novo com
+modo 0600, preserva tipos e subcolecoes e recusa sobrescrever backup existente.
+Os diretorios backups/ e qa-results/ estao ignorados pelo Git. Esse backup
+nao inclui usuarios/claims do Firebase Auth e nao substitui backup gerenciado
+com recuperacao point-in-time. Exportacao nativa GCP e adaptacao Spark devem
+ser alinhadas com o professor pelo PO. O hash e a contagem podem entrar no
+relatorio; o conteudo do backup de producao nao deve ser publicado.

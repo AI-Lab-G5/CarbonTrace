@@ -42,3 +42,10 @@ ui-debug.log
 
 
 dist/
+
+# Evidencias temporarias podem conter tokens de emulador ou dados de backup.
+qa-results/
+backups/
+**/.coverage*
+**/coverage.xml
+**/junit*.xml
