@@ -9,12 +9,22 @@
   "rollback": {
     "duration_seconds_reported": 194,
     "smoke_reported": "aprovado nos dois sites e na API",
-    "local_evidence_file": "rollback-restaurado.json"
+    "local_evidence_file": "rollback-restaurado.json",
+    "start_epoch": 1796616859,
+    "end_epoch": 1796617053,
+    "duration_seconds_verified": 194,
+    "start_brt": "2026-12-07T01:14:19-03:00",
+    "end_brt": "2026-12-07T01:17:33-03:00"
   },
   "return": {
     "duration_seconds_reported": 109,
     "smoke_reported": "aprovado nos dois sites e na API",
-    "local_evidence_file": "rollback-retorno-atual.json"
+    "local_evidence_file": "rollback-retorno-atual.json",
+    "start_epoch": 1796617091,
+    "end_epoch": 1796617200,
+    "duration_seconds_verified": 109,
+    "start_brt": "2026-12-07T01:18:11-03:00",
+    "end_brt": "2026-12-07T01:20:00-03:00"
   },
   "backup": {
     "project": "carbontrace-c6fd6",
@@ -34,11 +44,14 @@
   "hosting_g5_method": "hosting:clone carbontrace-c6fd6:live carbontrace-g5:live, sucesso informado por Felipe",
   "previous_green_run": "https://github.com/AI-Lab-G5/CarbonTrace/actions/runs/47153500372",
   "limits": [
-    "Duracoes fornecidas por Felipe a partir dos comandos locais; nao recalculadas aqui sem arquivos epoch.",
+    "Duracoes recalculadas dos valores epoch fornecidos por Felipe; o relogio da maquina local nao foi auditado externamente.",
     "Os intervalos incluem acionamentos manuais e orientacao; nao sao latencia de requisicao ou cold start.",
-    "A soma de 194 e 109 segundos nao inclui possiveis pausas entre as duas medicoes e nao e duracao ponta a ponta do ciclo.",
-    "Smokes locais completos e horarios absolutos do ensaio aguardam coleta.",
+    "Ciclo medido: 341 segundos, incluindo 38 segundos entre as duas medicoes. Nao representa indisponibilidade continua, que nao foi medida.",
+    "Smokes originais locais e horarios absolutos anexados a partir da saida fornecida por Felipe; a verificacao independente final esta em arquivo separado.",
     "Rollback de codigo realizado; restauracao de dados do backup nao foi executada.",
     "Validacao de Luis e alinhamento da adaptacao Spark pelo PO permanecem pendentes."
-  ]
+  ],
+  "elapsed_cycle_seconds_verified": 341,
+  "interval_between_measurements_seconds": 38,
+  "evidence_source": "JSONs completos de smoke e valores epoch colados por Felipe no chat; transcricao estruturada fiel dos campos fornecidos, sem acesso ao backup privado."
 }

@@ -92,7 +92,7 @@ Isso identifica a divergência como **preexistente neste ambiente, não introduz
 - CA-02: prova remota executada e registrada; PR #72 fechado sem merge.
 - CA-03: executada e aprovada localmente, com contexto acima.
 - CA-04: relatório, exemplos e rastreabilidade preparados; diferença visual isolada como preexistente neste ambiente; faltam revisão frontend/Thomas e provas finais do candidato em produção.
-- CA-05: **backup de produção e rollback/retorno executados individualmente por Felipe em 07/12**; resultados abaixo. Faltam arquivos locais completos, horários absolutos e validação/aceite de Luís e da adaptação Spark pelo PO. Não se declara participação de Luís ao vivo.
+- CA-05: **backup de produção e rollback/retorno executados individualmente por Felipe em 07/12**; resultados abaixo. JSONs locais e horários absolutos anexados, com aritmética conferida. Faltam validação/aceite de Luís e da adaptação Spark pelo PO. Não se declara participação de Luís ao vivo.
 - CA-06: auditoria formal baseada nas capturas datadas de 02/12, com top 3, contenção e contingência; atualizar os painéis se o aceite exigir posição financeira de 05/12.
 
 A issue deve permanecer aberta até os responsáveis anexarem as evidências restantes.
@@ -109,4 +109,4 @@ Baseline `6dd3933` → versão anterior `dcdcd236` nos dois sites e na API, smok
 
 Uma [sonda independente posterior](evidencias/operacao-2026-12-07/smoke-independente-pos-ensaio.json) verificou seis respostas HTTP 200 e SHA final correto, com Firestore pronto. O [registro estruturado](evidencias/operacao-2026-12-07/registro-ensaio.json) distingue resultados relatados pelo executor da verificação independente. Detalhes e versões Hosting no [runbook, seção 8](../runbook-rollback.md).
 
-Pendências: coletar os JSONs locais de antes/restaurado/retorno e os quatro arquivos epoch; revisão de Luís e aceite da execução individual para a CA-05; vincular o alinhamento da adaptação de exportação JSON no Spark com o PO/professor. Não foi executada restauração do banco a partir do backup. Esse ensaio valida a baseline pública `6dd3933`, não publica automaticamente a candidata do PR #71.
+Evidências locais coletadas: [antes](evidencias/operacao-2026-12-07/rollback-antes.json), [restaurado](evidencias/operacao-2026-12-07/rollback-restaurado.json), [retorno](evidencias/operacao-2026-12-07/rollback-retorno-atual.json) e quatro arquivos epoch na mesma pasta, transcritos da saída fornecida por Felipe. Horários BRT: rollback **01:14:19–01:17:33** (194 s), retorno **01:18:11–01:20:00** (109 s). Há 38 s entre as medições; ciclo de 341 s incluindo esse intervalo, sem inferir indisponibilidade contínua. Pendências: revisão de Luís e aceite da execução individual para a CA-05; vincular o alinhamento da adaptação de exportação JSON no Spark com o PO/professor. Não foi executada restauração do banco a partir do backup. Esse ensaio valida a baseline pública `6dd3933`, não publica automaticamente a candidata do PR #71.

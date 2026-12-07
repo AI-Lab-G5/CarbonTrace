@@ -155,15 +155,16 @@ curl -fsS "https://carbontrace-c6fd6.web.app/version.json?smoke=$(date +%s)"
 
 | Campo | Registro do ensaio |
 | --- | --- |
-| **Data (BRT)** | 07/12/2026; horários absolutos de início/fim aguardam os arquivos `.epoch` locais |
+| **Data (BRT)** | 07/12/2026; todos os horários abaixo em Brasília (UTC−03:00) |
 | **Executor** | Felipe Moreira (`@Bipelipe`); orientação Codex |
 | **Revisão Tech Lead** | `@pontesluis` — pendente de validação das evidências e aceite do ensaio individual |
 | **SHA antes do rollback** | `6dd39332bbd4bbd260aecbd40fdd39ce31ad19f9` |
 | **SHA anterior restaurado** | `dcdcd236d85c5f42c3f90a9043ba262d56634673` |
 | **SHA ao encerrar** | `6dd39332bbd4bbd260aecbd40fdd39ce31ad19f9` |
-| **Rollback cronometrado** | **194 s (3 min 14 s)**, informado por Felipe após smoke aprovado |
-| **Retorno à versão atual** | **109 s (1 min 49 s)**, medição separada, informado por Felipe após smoke aprovado |
-| **Smokes locais** | Antes, restaurado e retorno: aprovados nos dois sites (`/`, `version.json`) e API (`/healthz`, `/readyz`), conforme saídas fornecidas pelo executor |
+| **Rollback cronometrado** | **01:14:19 → 01:17:33**, 194 s (3 min 14 s), recalculados dos valores epoch fornecidos |
+| **Retorno à versão atual** | **01:18:11 → 01:20:00**, 109 s (1 min 49 s), recalculados dos valores epoch fornecidos |
+| **Smokes locais** | [Antes](testes/evidencias/operacao-2026-12-07/rollback-antes.json) às 00:39:04; [restaurado](testes/evidencias/operacao-2026-12-07/rollback-restaurado.json) às 01:17:33; [retorno](testes/evidencias/operacao-2026-12-07/rollback-retorno-atual.json) às 01:19:59. Todos aprovados nos dois sites e na API |
+| **Ciclo medido** | 341 s (5 min 41 s), incluindo 38 s entre as duas medições; não é medida de indisponibilidade contínua |
 | **Verificação independente final** | 07/12/2026 às 01:20:46 BRT; seis respostas HTTP 200, SHA atual correto e Firestore pronto |
 | **Evidências** | [Registro e limites](testes/evidencias/operacao-2026-12-07/registro-ensaio.json), [smoke independente](testes/evidencias/operacao-2026-12-07/smoke-independente-pos-ensaio.json), [relatório](testes/relatorio-56d2efa.md) |
 
@@ -178,7 +179,7 @@ curl -fsS "https://carbontrace-c6fd6.web.app/version.json?smoke=$(date +%s)"
 7. Retorno dos dois sites às versões atuais (original `1bb5faee25059e58`; principal `7efe5d82f0e54168`) e Render ao SHA `6dd3933`, seguido de smoke completo aprovado. Medição informada: 109 segundos.
 8. Nova sonda somente leitura neste ambiente confirmou os dois sites e a API no SHA final previsto.
 
-Os tempos incluem acionamentos manuais e interação com a orientação. Não são a duração da sonda, cold start ou medição automatizada do provedor. Não se soma 194 + 109 como tempo ponta a ponta do ciclo, pois pode haver pausas entre as medições. Os arquivos locais de smoke e os quatro `.epoch` ainda precisam ser anexados para conferir horários absolutos e aritmética. Não houve ensaio de restauração de dados: rollback de código e backup são provas distintas.
+Os tempos incluem acionamentos manuais e interação com a orientação. Não são a duração da sonda, cold start ou medição automatizada do provedor. Os três JSONs e os quatro valores `.epoch` foram fornecidos por Felipe e anexados na pasta de evidências. Aritmética conferida: 194 s de rollback + 38 s de intervalo + 109 s de retorno = 341 s entre o início e o fim do ciclo. A sonda de retorno terminou em 01:19:59,997 e o comando registrou o fim do intervalo em 01:20:00. O estado HTTP não foi acompanhado continuamente; não se infere tempo de indisponibilidade a partir desses intervalos. Não houve ensaio de restauração de dados: rollback de código e backup são provas distintas.
 
 ## 9. Procedimento do ensaio CP4 com dois sites
 
@@ -223,3 +224,7 @@ nao inclui usuarios/claims do Firebase Auth e nao substitui backup gerenciado
 com recuperacao point-in-time. Exportacao nativa GCP e adaptacao Spark devem
 ser alinhadas com o professor pelo PO. O hash e a contagem podem entrar no
 relatorio; o conteudo do backup de producao nao deve ser publicado.
+
+### Proveniência dos arquivos locais
+
+Os JSONs `rollback-antes.json`, `rollback-restaurado.json` e `rollback-retorno-atual.json`, mais os quatro `.epoch`, foram transcritos da saída completa fornecida por Felipe. Todos os campos numéricos e timestamps foram preservados. A sonda independente pós-ensaio é uma execução separada. Nenhum desses artefatos contém o banco exportado ou credenciais.

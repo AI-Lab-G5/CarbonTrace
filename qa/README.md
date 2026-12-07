@@ -40,4 +40,4 @@ O smoke verifica os dois sites, `version.json`, `/healthz` e `/readyz`, sem logi
 
 O backup `qa/backup_firestore.py` é somente leitura, exige confirmação de projeto e cria um arquivo novo com permissão 0600. Backup de nuvem exige também `--allow-production-read`. Não inclui Firebase Auth e não é uma captura transacional: reduza escritas durante a coleta. `decode` permite inspecionar os tipos exportados; este PR não executa restauração de dados em produção. Guarde o JSON fora do repositório; publique somente data, contagem, hash e confirmação dos responsáveis.
 
-A execução real individual de Felipe em 07/12 está registrada no runbook. Não marque CA-05 como integralmente concluída até coletar os arquivos locais do ensaio e registrar a validação de Luís e o alinhamento da adaptação com Thomas/professor.
+A execução real individual de Felipe em 07/12 está registrada no runbook. Não marque CA-05 como integralmente concluída até registrar a validação de Luís e o alinhamento da adaptação com Thomas/professor.
