@@ -181,6 +181,7 @@ for index, region in enumerate(["DF", "DF", "SP"], start=1):
   const file = await downloaded;
   expect(file.suggestedFilename()).toBe(`carbontrace-2026-01_v001.${format.toLowerCase()}`);
   const bytes = await readFile((await file.path())!);
+  await file.saveAs(testInfo.outputPath(`exemplo-snapshot.${format.toLowerCase()}`));
   expect(format === 'PDF' ? bytes.subarray(0, 5).toString() : bytes.toString()).toContain(format === 'PDF' ? '%PDF-' : '2026-01_v001');
  }
  await page.screenshot({ path: testInfo.outputPath('j4-desktop.png'), fullPage: true });

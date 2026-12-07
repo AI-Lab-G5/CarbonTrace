@@ -1,0 +1,9 @@
+PASSOU: 100/100/200; total 400; regiões 200/200; mediana 100.
+PASSOU: paginação, filtro regional e limite máximo.
+PASSOU: meses independentes e ±50% exato sem alerta.
+PASSOU: isolamento de snapshots e agregados entre empresas.
+PASSOU: reenvio sem duplicação e snapshot anterior preservado.
+PASSOU: mediana zero, menos de 3 elegíveis e frações exatas.
+PASSOU: desvios estritamente maiores que 50%.
+PASSOU: coleta parcial, elegibilidade e comparação anterior preservada.
+VALIDAÇÃO J4 CONCLUÍDA.

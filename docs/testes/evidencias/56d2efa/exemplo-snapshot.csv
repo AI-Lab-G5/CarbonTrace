@@ -1,0 +1,12 @@
+secao,snapshot_id,competencia,versao,empresa,regiao,escopo,codigo_unidade,unidade_nome,unidade_ativa,posicao,fontes_lancadas,pendencias,coleta_completa,consumo_id,fonte_id,revisao,status,quantidade_informada,unidade_informada,quantidade_convertida,unidade_base,fator_versao,fator_valor,fator_status,emissao_kg_co2e,unidades,impressao_digital,gerado_em,gerado_por_uid,lancado_por_uid,lancado_em,alterado_por_uid,alterado_em,tem_fator_preliminar,exportado_em
+snapshot,2026-01_v001,2026-01,1,,,,,,,,,,,,,,,,,,,qa,,,400.000,4,37c6ba5f50170d04,2026-12-05T01:22:40+00:00,zxUUd1zKClAIzUje9WbhpdAlQ5lV,,,,,nao,2026-12-05T01:22:42+00:00
+regiao,2026-01_v001,2026-01,1,,Centro-Oeste,,,,,,,,,,,,,,,,,,,,200.000,2,,,,,,,,,
+regiao,2026-01_v001,2026-01,1,,Sudeste,,,,,,,,,,,,,,,,,,,,200.000,2,,,,,,,,,
+escopo,2026-01_v001,2026-01,1,,,2,,,,,,,,,,,,,,,,,,,400.000,,,,,,,,,,
+unidade,2026-01_v001,2026-01,1,,Sudeste,,u3,Loja QA 3,sim,1,1,,sim,,,,,,,,,,,,200.000,,,,,,,,,,
+unidade,2026-01_v001,2026-01,1,,Centro-Oeste,,u1,Loja QA 1,sim,2,1,,sim,,,,,,,,,,,,100.000,,,,,,,,,,
+unidade,2026-01_v001,2026-01,1,,Centro-Oeste,,u2,Loja QA 2,sim,3,1,,sim,,,,,,,,,,,,100.000,,,,,,,,,,
+unidade,2026-01_v001,2026-01,1,,Sudeste,,pendente,Loja pendente,sim,,0,eletricidade,nao,,,,,,,,,,,,0.000,,,,,,,,,,
+item,2026-01_v001,2026-01,1,,Centro-Oeste,2,u1,Loja QA 1,,,,,,2026-01-u1,eletricidade,1,ativo,100,kWh,100,kWh,qa,1,,100,,,,,,,,,,
+item,2026-01_v001,2026-01,1,,Centro-Oeste,2,u2,Loja QA 2,,,,,,2026-01-u2,eletricidade,1,ativo,100,kWh,100,kWh,qa,1,,100,,,,,,,,,,
+item,2026-01_v001,2026-01,1,,Sudeste,2,u3,Loja QA 3,,,,,,2026-01-u3,eletricidade,1,ativo,200,kWh,200,kWh,qa,1,,200,,,,,,,,,,

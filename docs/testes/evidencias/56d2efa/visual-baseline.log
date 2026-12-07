@@ -1,0 +1,56 @@
+
+Running 1 test using 1 worker
+
+(node:1653) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 ../CarbonTrace-baseline-50/frontend/e2e/ui.spec.ts:365:1 › dashboard autenticado preserva recorte com cold start e recupera exportação (7.9s)
+
+
+  1) ../CarbonTrace-baseline-50/frontend/e2e/ui.spec.ts:365:1 › dashboard autenticado preserva recorte com cold start e recupera exportação
+
+    Error: expect(page).toHaveScreenshot(expected) failed
+
+      Expected an image 1280px by 2371px, received 1280px by 2374px.
+
+      Snapshot: dashboard-cp4-desktop.png
+
+    Call log:
+      - Expect "toHaveScreenshot(dashboard-cp4-desktop.png)" with timeout 45000ms
+        - verifying given screenshot expectation
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - Expected an image 1280px by 2371px, received 1280px by 2374px.
+      - waiting 100ms before taking screenshot
+      - taking page screenshot
+        - disabled all CSS animations
+      - waiting for fonts to load...
+      - fonts loaded
+      - captured a stable screenshot
+      - Expected an image 1280px by 2371px, received 1280px by 2374px.
+
+
+      395 |   await page.mouse.move(0, 0);
+      396 |   await expect.poll(() => page.evaluate(() => { window.scrollTo({ top: 0, behavior: 'instant' }); return window.scrollY; })).toBe(0);
+    > 397 |   await expect(page).toHaveScreenshot('dashboard-cp4-desktop.png', { fullPage: true, animations: 'disabled', maxDiffPixelRatio: 0.015 });
+          |                      ^
+      398 |   await page.setViewportSize({ width: 390, height: 844 });
+      399 |   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      400 |   await expect.poll(() => page.evaluate(() => { window.scrollTo({ top: 0, behavior: 'instant' }); return window.scrollY; })).toBe(0);
+        at /workspace/CarbonTrace-baseline-50/frontend/e2e/ui.spec.ts:397:22
+
+    attachment #1: dashboard-cp4-desktop (image/png) ───────────────────────────────────────────────
+    Expected: ../CarbonTrace-baseline-50/frontend/e2e/__screenshots__/dashboard-cp4-desktop.png
+    Received: qa-results/visual-baseline/ui-dashboard-autenticado-p-1b38f-start-e-recupera-exportação/dashboard-cp4-desktop-actual.png
+    Diff:     qa-results/visual-baseline/ui-dashboard-autenticado-p-1b38f-start-e-recupera-exportação/dashboard-cp4-desktop-diff.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    qa-results/visual-baseline/ui-dashboard-autenticado-p-1b38f-start-e-recupera-exportação/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: qa-results/visual-baseline/ui-dashboard-autenticado-p-1b38f-start-e-recupera-exportação/error-context.md
+
+  1 failed
+    ../CarbonTrace-baseline-50/frontend/e2e/ui.spec.ts:365:1 › dashboard autenticado preserva recorte com cold start e recupera exportação

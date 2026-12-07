@@ -1,12 +1,13 @@
-fastapi==0.115.6
+fastapi==0.165.1
+starlette==1.10.0
 uvicorn[standard]==0.34.0
 google-cloud-firestore==2.19.0
 firebase-admin==6.6.0
 pydantic==2.10.4
 pydantic-settings==2.7.0
 httpx==0.28.1
-fpdf2==2.8.2
-pytest==8.3.4
+fpdf2==2.9.0
+pytest==9.2.0
 ruff==0.8.4
 # So nos testes: le o PDF exportado de volta para conferir os numeros.
-pypdf==5.1.0
+pypdf==7.2.0

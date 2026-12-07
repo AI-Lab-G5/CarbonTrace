@@ -4,6 +4,8 @@
 
 Este guia consolida a conferência das metas de qualidade exigidas pelo Guia do CP4 e serve de referência para o preenchimento e validação do relatório formal em **`docs/testes/relatorio-<sha>.md`** após o merge final do CP4 na `main`.
 
+Rodada da issue #50: [relatório candidato 56d2efa](relatorio-56d2efa.md), com JUnit, cobertura, k6, CSV/PDF, retestes e pendências explícitas. A tabela abaixo é uma pré-auditoria histórica e não substitui os resultados e limites desse relatório.
+
 ---
 
 ## 1. Matriz de metas do CP4 (pré-auditoria Tech Lead)
