@@ -1,23 +1,37 @@
-<p align="center"><img src="frontend/public/favicon.svg" width="64" alt=""></p>
+<p align="center"><img src="frontend/public/favicon.svg" width="64" alt="Logo do CarbonTrace"></p>
 <h1 align="center">CarbonTrace</h1>
 <p align="center">Inventário de emissões para redes de varejo e franquias</p>
+
 <p align="center">
   <a href="https://github.com/AI-Lab-G5/CarbonTrace/actions/workflows/ci.yml"><img src="https://github.com/AI-Lab-G5/CarbonTrace/actions/workflows/ci.yml/badge.svg" alt="Integração contínua"></a>
-  <a href="https://github.com/AI-Lab-G5/documentacao"><img src="https://img.shields.io/badge/Documentação-MVP-176447" alt="Documentação do MVP"></a>
+  <a href="https://ai-lab-g5.github.io/documentacao/"><img src="https://img.shields.io/badge/Documentação-MVP-176447" alt="Documentação do MVP"></a>
   <img src="https://img.shields.io/badge/AI%20Lab%20Makers-G5-263D39" alt="AI Lab Makers, grupo G5">
 </p>
-<p align="center"><a href="#o-produto">Produto</a> · <a href="#tecnologias">Tecnologias</a> · <a href="#desenvolvimento-local">Execução local</a></p>
+<p align="center">
+  <a href="https://carbontrace-c6fd6.web.app"><strong>Aplicação em produção</strong></a> ·
+  <a href="https://ai-lab-g5.github.io/documentacao/"><strong>Documentação</strong></a> ·
+  <a href="#executar-a-aplicação-localmente-com-makefile"><strong>Execução local</strong></a> ·
+  <a href="#calendário-do-mvp"><strong>Calendário</strong></a>
+</p>
 
-<img src="docs/readme/inicio.png" alt="Página inicial do CarbonTrace em um navegador desktop" width="100%">
-
-## O produto
-
-O CarbonTrace ajuda a equipe de uma rede a responder uma pergunta mensal: **quanto cada loja emitiu e de onde veio esse número?** O inventário reúne os consumos de eletricidade, diesel, gasolina e GLP por unidade e competência. Cada cálculo associa a quantidade informada à versão do fator de emissão usado.
+<img src="docs/readme/inicio.png" width="100%" alt="Página inicial do CarbonTrace em desktop">
 
 <details>
 <summary>Ver a tela de entrada no celular</summary>
-<p align="center"><img src="docs/readme/entrada.png" width="280" alt="Tela Entrar no CarbonTrace em um celular"></p>
+<p align="center"><img src="docs/readme/entrada.png" width="280" alt="Tela de entrada do CarbonTrace em um celular"></p>
 </details>
+
+## Sobre o produto
+
+O **CarbonTrace** é uma plataforma web entregue para redes de varejo e franquias registrarem os consumos mensais de suas unidades, calcularem emissões de gases de efeito estufa (Escopos 1 e 2) com fatores versionados e consolidarem resultados auditáveis.
+
+O MVP atende integralmente às **cinco jornadas** (`11/11` requisitos Must entregues):
+
+1. **J1 — Organizar lojas e fontes:** cadastrar, editar, desativar unidades e configurar fontes esperadas (`eletricidade`, `diesel`, `gasolina` e `glp`).
+2. **J2 — Registrar e corrigir consumos:** validar entradas (`Decimal`, tetos pós-conversão, faixa `2025-01..atual`, `Idempotency-Key`), corrigir retroativamente com motivo e cancelar logicamente preservando histórico.
+3. **J3 — Calcular e reproduzir emissões:** aplicar fatores versionados (`v1`/`v2`), arredondamento `ROUND_HALF_EVEN` em 3 casas decimais e recálculo exato.
+4. **J4 — Acompanhar a rede:** consolidar snapshots imutáveis, agrupar por **Macrorregião IBGE via UF**, filtrar, ranquear lojas e destacar outliers (`abs(desvio) > 50%` da mediana).
+5. **J5 — Compartilhar resultados:** exportar **PDF** e **CSV** diretamente do mesmo snapshot preservado.
 
 ## Tecnologias
 
@@ -25,99 +39,60 @@ O CarbonTrace ajuda a equipe de uma rede a responder uma pergunta mensal: **quan
 
 | Camada | Implementação |
 | --- | --- |
-| [Interface](frontend/) | React e TypeScript com Vite. Nginx serve a aplicação no contêiner. |
-| [API](backend/) | FastAPI com Python 3.12. |
-| [Serviços locais](emulator/) | Emuladores de Firebase Authentication e Cloud Firestore, com [configuração versionada](firebase/). |
+| [Interface](frontend/) | React e TypeScript com Vite. Nginx atua como proxy reverso de `/api/*` no container. |
+| [API](backend/) | FastAPI com Python 3.12, aritmética `Decimal` e exportação síncrona em PDF e CSV. |
+| [Serviços locais](emulator/) | Emuladores de Firebase Authentication e Cloud Firestore, com [Security Rules `deny-all`](firebase/). |
+| [Qualidade e carga](qa/) | Testes `deny-all`, auditoria de cobertura, backup do emulador e testes de carga `k6`. |
 
-## Desenvolvimento local
+## Executar a aplicação localmente (com Makefile)
 
-### Rodar via Docker Compose (recomendado)
+O `Makefile` na raiz do repositório é compatível com **Windows, Linux e macOS** e automatiza a criação dos arquivos `.env`, a verificação do Docker e a subida de toda a stack (Emuladores Firebase, Seed, Backend FastAPI e Frontend React/Vite).
 
-Pela raiz do repositório:
+### Pré-requisitos
+
+- **Git** e **Docker** (Docker Desktop no Windows/macOS ou Docker Engine no Linux) em execução
+- **Make** instalado (`make --version`)
+
+### Passo a passo
 
 ```bash
-# 1. Garanta que o arquivo de variáveis do backend existe
-cp backend/.env.example backend/.env
+# 1. Clone o repositório e entre na pasta
+git clone https://github.com/AI-Lab-G5/CarbonTrace.git
+cd CarbonTrace
 
-# 2. Suba todos os serviços (emuladores, backend e frontend)
-docker compose up --build
+# 2. Prepare os arquivos .env e construa as imagens Docker
+make setup
+
+# 3. Suba toda a stack local (emuladores, seed, API e frontend)
+make dev
 ```
 
-Acesse:
-- **Frontend:** [http://localhost:3000](http://localhost:3000)
-- **Backend API:** [http://localhost:8000](http://localhost:8000)
-- **Documentação da API:** [http://localhost:8000/docs](http://localhost:8000/docs)
-- **Firebase Emulator Suite:** [http://localhost:4000](http://localhost:4000)
+Com a stack no ar, acesse:
 
-#### Contas de demonstração
+- **Frontend:** <http://localhost:3000>
+- **Backend API:** <http://localhost:8000>
+- **Swagger / OpenAPI:** <http://localhost:8000/docs>
+- **Firebase Emulator Suite:** <http://localhost:4000>
 
-O serviço `seed` roda uma vez a cada `up` e deixa o emulador pronto para uso:
-fatores, unidades de exemplo das duas empresas e **duas contas de login**. Sem
-ele o ambiente sobe, mas não existe usuário para entrar.
+#### Contas de demonstração (criadas automaticamente pelo seed)
 
 | E-mail | Senha | Empresa |
 | --- | --- | --- |
-| `demo-a@carbontrace.local` | `carbontrace-demo` | empresa-a |
-| `demo-b@carbontrace.local` | `carbontrace-demo` | empresa-b |
+| `demo-a@carbontrace.local` | `carbontrace-demo` | `empresa-a` |
+| `demo-b@carbontrace.local` | `carbontrace-demo` | `empresa-b` |
 
-São dados sintéticos, restritos ao emulador: os dois scripts de seed recusam
-rodar sem `FIRESTORE_EMULATOR_HOST` / `FIREBASE_AUTH_EMULATOR_HOST`, então não
-há caminho para criar estas contas na nuvem. As duas empresas existem de
-propósito — com uma só, o isolamento entre tenants nunca seria exercitado.
+#### Outros comandos úteis do Makefile
 
-Para rodar os seeds isoladamente (com o emulador no ar):
-
-```bash
-cd backend
-FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 python scripts/seed.py
-FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 python scripts/seed_contas.py
-
-
-```make
-# Roda os seeds no container do backend (exige o emulador no ar).
-seed:
-	docker compose run --rm seed
-
-O Nginx no container do frontend atua como proxy reverso para `/api/*`, encaminhando as requisições internamente para o serviço `backend:8000` sem problemas de CORS ou URLs hardcoded no cliente.
-
-### Rodar Localmente em Desenvolvimento
-
-Para rodar o frontend no ambiente de desenvolvimento local usando o Vite:
-
-```bash
-cd frontend
-
-# 1. Instalar dependências
-npm install
-
-# 2. (Opcional) Configurar variáveis de ambiente
-cp .env.example .env
-
-# 3. Iniciar o servidor de desenvolvimento
-npm run dev
-```
-
-O Vite subirá em [http://localhost:3000](http://localhost:3000) com proxy reverso transparente configurado para redirecionar chamadas de `/api` para `http://localhost:8000`.
-
-### Lint e Build
-
-No diretório `frontend/`:
-
-```bash
-# Verificação estática de código (zero warnings tolerados)
-npm run lint
-
-# Checagem de tipos (tsc) e build de produção (vite)
-npm run build
-```
-
-### Publicação do frontend pelo GitHub Actions
-
-Para publicar a aplicação, configure as variáveis de repositório `VITE_AUTH_MODE` (valor `firebase`), `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` e `VITE_API_BASE_URL` (URL HTTPS). O push em `main` usa esses valores para produção.
-
-Para habilitar o preview interativo dos PRs, configure as mesmas cinco variáveis com o prefixo `PREVIEW_`, por exemplo `PREVIEW_VITE_API_BASE_URL`. Use a API de homologação, com Auth e Firestore de um projeto Firebase próprio. Autorize a origem do canal de preview no CORS dessa API e no Firebase Auth de homologação para o login Google.
-
-Se as cinco variáveis de preview estiverem ausentes, o CI testa o build e publica apenas um aviso estático no canal do PR. Uma configuração parcial ou que reutilize a API ou o projeto Firebase de produção interrompe a publicação.
+| Comando | Ação |
+| --- | --- |
+| `make dev-d` | Sobe a stack completa em segundo plano (*detached*). |
+| `make dev-front` | Mantém emulador e backend no Docker e inicia o frontend local com Vite HMR. |
+| `make logs` / `make ps` | Acompanha logs em tempo real / lista containers ativos. |
+| `make stop` / `make down` | Para os containers / para e remove os containers. |
+| `make seed` | Reexecuta os scripts de seed no emulador. |
+| `make test` / `make test-frontend` | Executa testes do backend (`pytest`) / frontend (`npm test`). |
+| `make lint-backend` / `make lint-frontend` | Executa `ruff` no backend / `eslint` no frontend. |
+| `make docs-lint` | Normaliza e valida o contrato OpenAPI com Redocly. |
 
 ## Calendário do MVP
 
@@ -132,12 +107,19 @@ Se as cinco variáveis de preview estiverem ausentes, o CI testa o build e publi
 
 **08/12 · Apresentação oficial.** A equipe apresenta o resultado final após concluir os pequenos detalhes e incorporar os ajustes sugeridos na prévia. O local e a programação serão divulgados posteriormente.
 
-### Recorte histórico do CP2
+## Documentação e evidências
 
-O alvo aprovado é um CRUD de consumos para um único perfil funcionario, com login individual e acesso às unidades da própria empresa. Fontes: eletricidade, diesel, gasolina e GLP; eletricidade kWh/MWh, diesel/gasolina L e GLP kg. Gás natural e resíduos/Escopo 3 presentes no seed antigo não fazem parte do catálogo aprovado.
+- [Site da documentação do MVP](https://ai-lab-g5.github.io/documentacao/) — visão de produto, backlog MoSCoW, ADRs, matriz de rastreabilidade e catálogo de defensibilidade.
+- [Contrato OpenAPI v0.4.0](docs/api/openapi.yaml) — especificação completa da API implementada.
+- [Relatório formal de QA (`56d2efa`)](docs/testes/relatorio-56d2efa.md) — `593` testes backend (`95,16%` cobertura global / `99,12%` domínio), `74` Vitest + `2` decimais, `9/9` `deny-all`, E2E real J1–J5 e carga `k6`.
+- [Auditoria FinOps](docs/finops/README.md) — operação em **US$ 0,00** (Firebase Spark + Render Free + UptimeRobot).
+- [Runbook de rollback](docs/runbook-rollback.md) — procedimento operacional e ensaio cronometrado.
 
-O CP2 reuniu dez issues na Sprint 2 para cadastro de unidades e fontes (J1), coleta mensal validada (J2) e cálculo com fatores versionados (J3). J4/J5 (dashboard/ranking/mediana e PDF/CSV) continuam no MVP para as etapas seguintes. Revisões concorrentes, cancelamento avançado, snapshots completos da rede e idempotência de 24h não bloqueiam este gate.
+## Glossário rápido
 
-O código desta base ainda contém atalhos e decisões anteriores. Este texto não declara o CP2 entregue: papéis antigos/cabeçalhos debug, floats, seed com fontes excluídas e Rules permissivas precisam de adequação pelas issues existentes. Não usar a documentação ou os testes já existentes como prova automática do recorte novo.
-
-Ver [distribuição e diferenças observadas](docs/planejamento-checkpoint-2.md), [decisão de produto](https://github.com/AI-Lab-G5/documentacao/blob/main/docs/adr/ADR-008-recorte-crud.md) e [backlog completo](https://github.com/AI-Lab-G5/documentacao/blob/main/docs/backlog/MoSCoW.md). A OpenAPI de docs/api/openapi.yaml deste repositório descreve a base anterior; o contrato-alvo 0.2.0 está em documentacao e não comprova compatibilidade do código atual.
+- **Unidade:** loja, filial ou franquia cujos consumos são registrados.
+- **Competência:** mês de referência do consumo no formato `AAAA-MM` (`2025-01` até o mês corrente).
+- **Fator de emissão:** fator versionado (`v1`/`v2`) que converte consumo em `kgCO2e` e permanece imutável nos lançamentos já gravados.
+- **Tenant:** empresa isolada por `tenant_id` no token Firebase e por caminho `/tenants/{id}/` no Firestore sob Security Rules `deny-all`.
+- **Revisão:** histórico imutável de criação, correção ou cancelamento de um lançamento.
+- **Snapshot:** fotografia preservada de uma consolidação mensal que alimenta dashboard, ranking, mediana e exportações PDF/CSV.
