@@ -151,24 +151,38 @@ curl -fsS "https://carbontrace-c6fd6.web.app/version.json?smoke=$(date +%s)"
 
 ## 8. Registro do ensaio real de rollback (CP4 — com `@Bipelipe`)
 
-> **Status:** _A preencher imediatamente após a execução ao vivo controlada com `@Bipelipe` (não registrar tempos estimados como ensaio executado)._
+> **Status:** executado em produção por Felipe Moreira em 07/12/2026, com orientação do Codex e comandos no computador de Felipe. Felipe confirmou que executou sozinho. A validação de Luís está pendente; não se registra sua participação ao vivo.
 
 | Campo | Registro do ensaio |
 | --- | --- |
-| **Data e hora (BRT)** | _Pendente — preencher no ensaio com `@Bipelipe`_ |
-| **Responsáveis** | `@pontesluis` (Tech Lead) + `@Bipelipe` (DevOps/QA) |
-| **Commit SHA antes do rollback** | _Pendente_ |
-| **Commit SHA restaurado** | _Pendente_ |
-| **Início do acionamento (Hosting / Render)** | _Pendente_ |
-| **Fim da verificação pós-volta (`/healthz`, `/readyz`, `version.json`)** | _Pendente_ |
-| **Tempo total cronometrado** | _Pendente_ |
-| **Evidências (prints / logs / links de run CI)** | _Pendente — vincular também em `/docs/testes/relatorio-<sha>.md`_ |
+| **Data (BRT)** | 07/12/2026; horários absolutos de início/fim aguardam os arquivos `.epoch` locais |
+| **Executor** | Felipe Moreira (`@Bipelipe`); orientação Codex |
+| **Revisão Tech Lead** | `@pontesluis` — pendente de validação das evidências e aceite do ensaio individual |
+| **SHA antes do rollback** | `6dd39332bbd4bbd260aecbd40fdd39ce31ad19f9` |
+| **SHA anterior restaurado** | `dcdcd236d85c5f42c3f90a9043ba262d56634673` |
+| **SHA ao encerrar** | `6dd39332bbd4bbd260aecbd40fdd39ce31ad19f9` |
+| **Rollback cronometrado** | **194 s (3 min 14 s)**, informado por Felipe após smoke aprovado |
+| **Retorno à versão atual** | **109 s (1 min 49 s)**, medição separada, informado por Felipe após smoke aprovado |
+| **Smokes locais** | Antes, restaurado e retorno: aprovados nos dois sites (`/`, `version.json`) e API (`/healthz`, `/readyz`), conforme saídas fornecidas pelo executor |
+| **Verificação independente final** | 07/12/2026 às 01:20:46 BRT; seis respostas HTTP 200, SHA atual correto e Firestore pronto |
+| **Evidências** | [Registro e limites](testes/evidencias/operacao-2026-12-07/registro-ensaio.json), [smoke independente](testes/evidencias/operacao-2026-12-07/smoke-independente-pos-ensaio.json), [relatório](testes/relatorio-56d2efa.md) |
+
+### Sequência efetivamente executada
+
+1. Backup privado Firestore concluído antes das alterações: **97 documentos**, arquivo `firestore-20261207T032015Z.json`, SHA256 `810185fbc3079f40cfc118c197fa45fecfd9e2828016fcc8ff6c550b70e011a7`. Horário derivado do nome: 00:20:15 BRT. A saída foi fornecida por Felipe; não se recebeu o conteúdo privado nem se recalculou o hash neste ambiente.
+2. Baseline atual confirmada com `qa/smoke_publico.py --sha 6dd3933…`: ambos os sites e API aprovados.
+3. Seleção da versão antiga comprovada pelo [CI verde de dcdcd236](https://github.com/AI-Lab-G5/CarbonTrace/actions/runs/47153500372). O log do job Hosting `144421710596` identifica `ece5d85e08159d61` e o smoke do mesmo SHA. O diff entre os dois commits altera somente configuração de publicação, sem mudança de backend ou modelo de dados.
+4. Rollback do site original para `sites/carbontrace-c6fd6/versions/ece5d85e08159d61`, seguido de conferência de `version.json` com o SHA antigo.
+5. Clone do canal live original para `carbontrace-g5:live`, concluído pela CLI 15.38.1. Avisos de consulta de habilitação da API não impediram o clone; não foi necessário ampliar permissões.
+6. Rollback Render para `dcdcd23`, seguido de smoke completo aprovado. Medição informada: 194 segundos.
+7. Retorno dos dois sites às versões atuais (original `1bb5faee25059e58`; principal `7efe5d82f0e54168`) e Render ao SHA `6dd3933`, seguido de smoke completo aprovado. Medição informada: 109 segundos.
+8. Nova sonda somente leitura neste ambiente confirmou os dois sites e a API no SHA final previsto.
+
+Os tempos incluem acionamentos manuais e interação com a orientação. Não são a duração da sonda, cold start ou medição automatizada do provedor. Não se soma 194 + 109 como tempo ponta a ponta do ciclo, pois pode haver pausas entre as medições. Os arquivos locais de smoke e os quatro `.epoch` ainda precisam ser anexados para conferir horários absolutos e aritmética. Não houve ensaio de restauração de dados: rollback de código e backup são provas distintas.
 
 ## 9. Procedimento do ensaio CP4 com dois sites
 
-**Preparado; nao executado por este PR.** A execucao em producao exige
-janela combinada com Felipe/Luis e acesso protegido aos paineis. A tabela
-anterior so recebe tempos e SHAs depois de uma execucao real.
+**Procedimento executado conforme registro da seção 8.** A execução de 07/12 foi individual por Felipe; revisão/aceite de Luís permanece pendente. Em novos ensaios, combinar janela com os responsáveis e usar acesso protegido aos painéis.
 
 1. Conferir a versao atual nos dois sites e API com:
    `python qa/smoke_publico.py --sha SHA_COMPLETO --output qa-results/antes.json`.

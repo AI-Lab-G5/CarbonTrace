@@ -1,0 +1,44 @@
+{
+  "date_brt": "2026-12-07",
+  "executor_confirmado": "Felipe Moreira (@Bipelipe)",
+  "orientacao": "Codex, via instrucoes; execucao no computador de Felipe",
+  "participacao_luis": "Felipe confirmou que executou sozinho; revisao de Luis pendente",
+  "before_sha": "6dd39332bbd4bbd260aecbd40fdd39ce31ad19f9",
+  "restored_sha": "dcdcd236d85c5f42c3f90a9043ba262d56634673",
+  "final_sha": "6dd39332bbd4bbd260aecbd40fdd39ce31ad19f9",
+  "rollback": {
+    "duration_seconds_reported": 194,
+    "smoke_reported": "aprovado nos dois sites e na API",
+    "local_evidence_file": "rollback-restaurado.json"
+  },
+  "return": {
+    "duration_seconds_reported": 109,
+    "smoke_reported": "aprovado nos dois sites e na API",
+    "local_evidence_file": "rollback-retorno-atual.json"
+  },
+  "backup": {
+    "project": "carbontrace-c6fd6",
+    "document_count_reported": 97,
+    "sha256_reported": "810185fbc3079f40cfc118c197fa45fecfd9e2828016fcc8ff6c550b70e011a7",
+    "private_filename": "firestore-20261207T032015Z.json",
+    "timestamp_from_filename_utc": "2026-12-07T03:20:15Z",
+    "timestamp_from_filename_brt": "2026-12-07T00:20:15-03:00",
+    "content_published": false,
+    "source": "saida do exportador fornecida por Felipe; conteudo e hash nao recalculados neste ambiente"
+  },
+  "hosting_versions_before": {
+    "carbontrace-c6fd6": "1bb5faee25059e58",
+    "carbontrace-g5": "7efe5d82f0e54168"
+  },
+  "hosting_rollback_source_version": "sites/carbontrace-c6fd6/versions/ece5d85e08159d61",
+  "hosting_g5_method": "hosting:clone carbontrace-c6fd6:live carbontrace-g5:live, sucesso informado por Felipe",
+  "previous_green_run": "https://github.com/AI-Lab-G5/CarbonTrace/actions/runs/47153500372",
+  "limits": [
+    "Duracoes fornecidas por Felipe a partir dos comandos locais; nao recalculadas aqui sem arquivos epoch.",
+    "Os intervalos incluem acionamentos manuais e orientacao; nao sao latencia de requisicao ou cold start.",
+    "A soma de 194 e 109 segundos nao inclui possiveis pausas entre as duas medicoes e nao e duracao ponta a ponta do ciclo.",
+    "Smokes locais completos e horarios absolutos do ensaio aguardam coleta.",
+    "Rollback de codigo realizado; restauracao de dados do backup nao foi executada.",
+    "Validacao de Luis e alinhamento da adaptacao Spark pelo PO permanecem pendentes."
+  ]
+}

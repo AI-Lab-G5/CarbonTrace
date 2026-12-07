@@ -27,7 +27,7 @@
 | CT-M11 | Cancelamento lógico, motivo, histórico e reserva da chave: suíte de revisões e idempotência, E2E real | Aprovados; cancelamento não apaga origem |
 | CT-M12 | Elegibilidade, ranking, mediana, zero e ±50%: `test_dominio_agregacao.py`, roteiro J4 | Aprovados; alerta usa desvio antes do arredondamento |
 
-Os IDs e a exclusão CT-M06 foram conferidos no [backlog vigente](https://github.com/AI-Lab-G5/documentacao/blob/main/docs/backlog/MoSCoW.md). Cobertura não equivale ao aceite integral de uma história. CI remoto, comparação visual, revisão com Thomas e candidato publicado são acompanhados no relatório. Rollback e backup de produção serão executados por Felipe e Luís, conforme [runbook](runbook-rollback.md).
+Os IDs e a exclusão CT-M06 foram conferidos no [backlog vigente](https://github.com/AI-Lab-G5/documentacao/blob/main/docs/backlog/MoSCoW.md). Cobertura não equivale ao aceite integral de uma história. CI remoto, comparação visual, revisão com Thomas e candidato publicado são acompanhados no relatório. Rollback e backup de produção foram executados individualmente por Felipe em 07/12, com smoke de volta aprovado: 194 s para restaurar e 109 s para retornar à baseline. A validação de Luís e a coleta dos arquivos locais estão pendentes, conforme [runbook](runbook-rollback.md).
 
 ## Referências e limites da avaliação
 

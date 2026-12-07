@@ -4,7 +4,7 @@
 
 **Consolidação:** 05/12/2026. Os arquivos preservam os timestamps UTC emitidos pelas ferramentas; não se deve interpretar o nome da pasta como data de deploy. Este é um relatório candidato local, ainda não o aceite pós-deploy do mesmo SHA em produção. O commit documental posterior acrescenta evidências e testes do gate, sem mudança de comportamento do produto.
 
-**Responsável pela execução:** QA/DevOps, a pedido de Felipe Moreira. Revisão de severidade com Thomas e ensaio operacional com Luís ainda precisam de confirmação registrada. Não fecha automaticamente a issue #50.
+**Responsável pela execução:** QA/DevOps, a pedido de Felipe Moreira. Revisão de severidade com Thomas e validação de Luís sobre o ensaio individual de Felipe ainda precisam de confirmação registrada. Não fecha automaticamente a issue #50.
 
 ## Ambiente, comandos e artefatos
 
@@ -92,7 +92,7 @@ Isso identifica a divergência como **preexistente neste ambiente, não introduz
 - CA-02: prova remota executada e registrada; PR #72 fechado sem merge.
 - CA-03: executada e aprovada localmente, com contexto acima.
 - CA-04: relatório, exemplos e rastreabilidade preparados; diferença visual isolada como preexistente neste ambiente; faltam revisão frontend/Thomas e provas finais do candidato em produção.
-- CA-05: runbook e ferramenta prontos; **rollback real e backup de produção pendentes**, a executar por Felipe e Luís no computador de Felipe. Não se alterou produção nesta tarefa.
+- CA-05: **backup de produção e rollback/retorno executados individualmente por Felipe em 07/12**; resultados abaixo. Faltam arquivos locais completos, horários absolutos e validação/aceite de Luís e da adaptação Spark pelo PO. Não se declara participação de Luís ao vivo.
 - CA-06: auditoria formal baseada nas capturas datadas de 02/12, com top 3, contenção e contingência; atualizar os painéis se o aceite exigir posição financeira de 05/12.
 
 A issue deve permanecer aberta até os responsáveis anexarem as evidências restantes.
@@ -100,3 +100,13 @@ A issue deve permanecer aberta até os responsáveis anexarem as evidências res
 ## Backup sintético da ferramenta
 
 A execução adicional no emulador exportou **9.023 documentos**, com SHA256 `3b74d5c70a2ec4a47d47cfc9eafe8766bf156e4152b5573781ede851b7e72469`. O JSON privado ficou fora dos artefatos versionados. Este teste comprova a ferramenta contra o emulador; não constitui backup de produção nem prova de restauração.
+
+## Ensaio real e backup de produção — 07/12/2026
+
+Felipe executou no próprio computador, com orientação do Codex, e confirmou que Luís não acompanhou. Backup concluído antes da operação: **97 documentos**, arquivo privado `firestore-20261207T032015Z.json`, hash SHA256 `810185fbc3079f40cfc118c197fa45fecfd9e2828016fcc8ff6c550b70e011a7` informado pela ferramenta local. O conteúdo de produção não foi enviado ao chat nem versionado.
+
+Baseline `6dd3933` → versão anterior `dcdcd236` nos dois sites e na API, smoke aprovado em **194 segundos (3 min 14 s)**. Depois, retorno à baseline `6dd3933` nos três serviços, smoke aprovado em **109 segundos (1 min 49 s)**. São intervalos distintos informados pelo executor; não se declara a soma como duração ponta a ponta, nem esses tempos como cold start. Eles incluem acionamentos manuais e interação com a orientação.
+
+Uma [sonda independente posterior](evidencias/operacao-2026-12-07/smoke-independente-pos-ensaio.json) verificou seis respostas HTTP 200 e SHA final correto, com Firestore pronto. O [registro estruturado](evidencias/operacao-2026-12-07/registro-ensaio.json) distingue resultados relatados pelo executor da verificação independente. Detalhes e versões Hosting no [runbook, seção 8](../runbook-rollback.md).
+
+Pendências: coletar os JSONs locais de antes/restaurado/retorno e os quatro arquivos epoch; revisão de Luís e aceite da execução individual para a CA-05; vincular o alinhamento da adaptação de exportação JSON no Spark com o PO/professor. Não foi executada restauração do banco a partir do backup. Esse ensaio valida a baseline pública `6dd3933`, não publica automaticamente a candidata do PR #71.
