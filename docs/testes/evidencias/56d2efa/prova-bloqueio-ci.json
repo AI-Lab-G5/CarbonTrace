@@ -1,0 +1,99 @@
+{
+  "pr": 72,
+  "pr_url": "https://github.com/AI-Lab-G5/CarbonTrace/pull/72",
+  "state": "closed",
+  "merged": false,
+  "base_sha": "f66f05989b6438819ae4c9ade2cef23136b6a86f",
+  "head_sha": "e4100a815fcf756f82dc7c1e7cd608afd57f437d",
+  "run_id": 47739023586,
+  "run_url": "https://github.com/AI-Lab-G5/CarbonTrace/actions/runs/47739023586",
+  "expected_failure": "AssertionError: CA-02: falha deliberada; nao integrar este PR",
+  "pytest": {
+    "passed": 593,
+    "failed": 1
+  },
+  "artifact_files": [
+    "coverage.xml",
+    "junit-backend.xml"
+  ],
+  "jobs": [
+    {
+      "id": 146365682704,
+      "name": "security-audit",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 146365682898,
+      "name": "Verificar segredos",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 146365682937,
+      "name": "lint-frontend",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 146365682943,
+      "name": "lint",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 146365682964,
+      "name": "deny-all",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 146365683121,
+      "name": "test-backend",
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "id": 146365858089,
+      "name": "build-frontend",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 146366042049,
+      "name": "Publicar Firebase Hosting",
+      "status": "completed",
+      "conclusion": "skipped"
+    },
+    {
+      "id": 146366042510,
+      "name": "Publicar API no Render",
+      "status": "completed",
+      "conclusion": "skipped"
+    }
+  ],
+  "artifacts": [
+    {
+      "id": 16025435052,
+      "name": "security-audit-977e2dcfd0785e39017759b9774840a5d33d51ef",
+      "size_in_bytes": 1186,
+      "digest": "sha256:e72f57d8bd0c94fa7a35dfeb21a2bb65de6398345265ba5bb89eb327c81cce9e",
+      "expires_at": "2026-12-21T02:57:54Z"
+    },
+    {
+      "id": 16025211015,
+      "name": "backend-qualidade-977e2dcfd0785e39017759b9774840a5d33d51ef",
+      "size_in_bytes": 12873,
+      "digest": "sha256:fa0bdf080e77184e836246ce5a691f25050856e25a414260bac1fe759be87929",
+      "expires_at": "2026-12-21T02:58:11Z"
+    },
+    {
+      "id": 16024328740,
+      "name": "frontend-dist",
+      "size_in_bytes": 755131,
+      "digest": "sha256:28d483b06d0708636f177db27b2a2539c29b90191db774c3eef76b84949451ff",
+      "expires_at": "2026-12-14T02:58:17Z"
+    }
+  ],
+  "limits": "Render e excluido de todos os PRs por condicao de evento; seu skipped nao comprova sozinho o gate de producao."
+}

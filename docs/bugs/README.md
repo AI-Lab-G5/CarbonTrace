@@ -44,8 +44,8 @@ Itens funcionais ainda pendentes no backlog ou na issue [#37](https://github.com
 
 | Achado atual | Classificação proposta | Situação |
 | --- | --- | --- |
-| Divergência de screenshot desktop usando Chromium do sistema | Baixa, visual, a confirmar com Thomas/frontend | Aberta para triagem; causa ambiente versus produto ainda não isolada. Não substituir golden sem revisão. |
-| Dependências Python com alertas de segurança | Alta, dependências | Atualizadas; 593 testes passam e pip-audit resolvido não aponta vulnerabilidades conhecidas. CI remoto pendente. |
-| Ausência de acesso de escrita da integração GitHub | Bloqueio operacional, não defeito do produto | HTTP 403; impede publicação do PR e prova de falha controlada. |
+| Divergência de screenshot desktop usando Chromium do sistema | Baixa, visual, a confirmar com Thomas/frontend | Reproduzida também em main com Chromium do Playwright; candidata/main diferem em apenas 17 pixels (0,00056%). Preexistente neste ambiente, não introduzida pelo PR #71. Golden mantido; revisão frontend/Thomas pendente. |
+| Dependências Python com alertas de segurança | Alta, dependências | Atualizadas; 593 testes passam e auditorias aprovadas também no CI remoto do PR #71. |
+| Ausência de acesso de escrita da integração GitHub | Bloqueio operacional, não defeito do produto | Resolvido após reconexão: PR #71 publicado e prova #72 executada e encerrada sem merge. |
 
 Nenhum novo defeito crítico funcional foi observado nos percursos executados. A confirmação de **zero críticos abertos** exige a revisão consolidada com Thomas; não é inferida apenas da contagem histórica. A issue #37 está fechada. J4, J5, CORS e preview possuem evidências posteriores no relatório CP3 e no candidato; a antiga lista de pendências acima deve ser lida com sua data original.

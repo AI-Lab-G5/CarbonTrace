@@ -72,14 +72,26 @@ A rodada conjunta teve 14 aprovações e 1 falha no snapshot desktop de `ui.spec
 
 O código implementa mínimos global/domínio, auditorias bloqueantes e upload de artefatos com `always()`. Hosting e Render incluem `security-audit` em `needs`. A auditoria Python inicial encontrou alertas em fpdf2, pytest, pypdf e Starlette; as dependências foram atualizadas e os 593 testes repetidos. Nenhuma exceção CVE foi adicionada.
 
-**CA-02 pendente de publicação:** Git HTTPS e API GitHub recusaram escrita nesta integração (HTTP 403). Não há PR de falha controlada nem run remoto criado nesta rodada. Após reconectar, abrir PR draft específico com teste deliberadamente falho, confirmar `test-backend=failure`, `hosting=skipped` e artefato JUnit presente, guardar links e fechar sem merge. Render é excluído de qualquer PR pela condição do evento; seu `skipped` isoladamente não prova bloqueio por teste. A garantia de produção exige também revisar `needs` e os checks obrigatórios da branch.
+**CA-01 validada no CI remoto:** [run verde do PR #71](https://github.com/AI-Lab-G5/CarbonTrace/actions/runs/47737905486), head `f66f059`. Gates de cobertura e ferramentas QA, auditorias Python/npm, Rules, lint, build, Gitleaks, publicação de preview e smoke aprovados. Artefatos backend e auditorias disponíveis no run com retenção de 14 dias. A integração GitHub foi reconectada e o bloqueio HTTP 403 anterior foi resolvido.
+
+**CA-02 executada:** [PR #72](https://github.com/AI-Lab-G5/CarbonTrace/pull/72), de `qa/prova-bloqueio-50` para DevOps, fechado **sem merge**. Base `f66f059`, head final `e4100a8`. No [run de prova](https://github.com/AI-Lab-G5/CarbonTrace/actions/runs/47739023586), Ruff passou e o pytest falhou exatamente por `AssertionError: CA-02: falha deliberada; nao integrar este PR`: **1 failed, 593 passed**. Cobertura 95,16%, JUnit e coverage XML gerados; dois arquivos enviados pelo upload `always()`, artefato ID `16025211015`. Auditorias e demais verificações passaram. Hosting ficou `skipped`, sem publicação do preview nesse run.
+
+A primeira rodada foi barrada pelo Ruff B011 (`assert False`) antes do pytest. O teste de prova foi ajustado para `raise AssertionError`, resultando na evidência acima. Nenhum teste quebrado foi incorporado à branch de entrega. [Resumo estruturado da prova](evidencias/56d2efa/prova-bloqueio-ci.json).
+
+Render também ficou `skipped`, mas é excluído de qualquer PR por sua condição de evento. Não se usa esse resultado isolado como prova do gate de produção; ambos os deploys têm os jobs de qualidade e `security-audit` em `needs`. Confirmar as regras de proteção da branch com o administrador continua sendo uma conferência operacional distinta.
+
+### Triagem adicional da diferença visual — 06/12/2026 (Brasília)
+
+Repetição com Playwright **1.64.1** e seu Chromium **156.0.8078.4**: tanto a candidata `f66f059` quanto a baseline `main` `6dd3933` falham contra a imagem de referência de 2371 px. As duas capturas têm **1280 × 2374 px**, e a comparação entre elas encontra somente **17 pixels diferentes em 3.038.720 (0,00056%)**. Não há alteração em `frontend/src` ou `frontend/package-lock.json` entre a baseline e a candidata.
+
+Isso identifica a divergência como **preexistente neste ambiente, não introduzida pelo PR #71**. Não significa que o teste visual passou. O golden permanece intacto; a equipe frontend deve decidir sua portabilidade/ambiente de referência. [Medição](evidencias/56d2efa/comparacao-visual.json), [baseline](evidencias/56d2efa/dashboard-baseline-main-pinned.png), [candidata](evidencias/56d2efa/dashboard-candidata-pinned.png) e logs `visual-baseline.log`/`visual-pinned.log` na pasta de evidências.
 
 ## Checklist honesto de aceite
 
-- CA-01: implementação e verificações locais prontas; CI remoto e proteção de branch a confirmar.
-- CA-02: aguardando acesso de escrita para PR de prova e execução remota.
+- CA-01: implementação e CI remoto aprovados no run vinculado; proteção de branch a confirmar com o administrador.
+- CA-02: prova remota executada e registrada; PR #72 fechado sem merge.
 - CA-03: executada e aprovada localmente, com contexto acima.
-- CA-04: relatório, exemplos e rastreabilidade preparados; faltam revisão da diferença visual, aceite com Thomas e provas do candidato publicado.
+- CA-04: relatório, exemplos e rastreabilidade preparados; diferença visual isolada como preexistente neste ambiente; faltam revisão frontend/Thomas e provas finais do candidato em produção.
 - CA-05: runbook e ferramenta prontos; **rollback real e backup de produção pendentes**, a executar por Felipe e Luís no computador de Felipe. Não se alterou produção nesta tarefa.
 - CA-06: auditoria formal baseada nas capturas datadas de 02/12, com top 3, contenção e contingência; atualizar os painéis se o aceite exigir posição financeira de 05/12.
 

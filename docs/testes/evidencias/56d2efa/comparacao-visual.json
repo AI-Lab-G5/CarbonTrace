@@ -1,0 +1,19 @@
+{
+  "candidate_code": "f66f05989b6438819ae4c9ade2cef23136b6a86f",
+  "baseline_code": "6dd39332bbd4bbd260aecbd40fdd39ce31ad19f9",
+  "playwright": "1.64.1",
+  "chromium": "156.0.8078.4",
+  "viewport": [
+    1280,
+    720
+  ],
+  "image_dimensions_candidate_and_baseline": [
+    1280,
+    2374
+  ],
+  "differing_pixels": 17,
+  "total_pixels": 3038720,
+  "percent_differing": 0.0005594460825610783,
+  "golden_height": 2371,
+  "result": "Ambas as revisoes falham contra o mesmo golden. Nao houve alteracao em frontend/src ou package-lock entre main e candidata. Falha preexistente neste ambiente; golden mantido."
+}
