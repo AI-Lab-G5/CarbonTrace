@@ -45,8 +45,8 @@ jobs:
       - name: Lint OpenAPI
         run: npx --yes @redocly/cli lint docs/api/openapi.yaml
 
-  # Backend: lint + testes unitários. Os testes que exigem emulador pulam
-  # sozinhos aqui (skipif) e entram de verdade no job da Fase 2.
+  # Backend: lint, regressão e cobertura com clientes de banco substituídos nos testes.
+  # As Security Rules são exercitadas com emuladores no job deny-all.
   test-backend:
     runs-on: ubuntu-latest
     steps:
@@ -61,15 +61,34 @@ jobs:
           cache-dependency-path: backend/requirements.txt
 
       - name: Instala dependências
-        run: pip install -r backend/requirements.txt
+        run: pip install -r backend/requirements-qa.txt
 
       - name: Lint (ruff)
         run: ruff check .
         working-directory: backend
 
-      - name: Testes unitários
-        run: pytest -v
+      - name: Testes e cobertura global (minimo 60%)
         working-directory: backend
+        env:
+          COVERAGE_FILE: ../qa-results/.coverage
+        run: |
+          mkdir -p ../qa-results
+          pytest --cov=app --cov-report=xml:../qa-results/coverage.xml --cov-report=term-missing --junitxml=../qa-results/junit-backend.xml --cov-fail-under=60
+
+      - name: Cobertura do dominio (minimo 80%)
+        run: python qa/check_coverage.py qa-results/coverage.xml --minimum 80
+
+      - name: Testar gates e ferramentas QA
+        run: pytest qa/test_check_coverage.py qa/test_backup_firestore.py -q
+
+      - name: Guardar JUnit e cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-qualidade-${{ github.sha }}
+          path: qa-results/
+          if-no-files-found: warn
+          retention-days: 14
 
   lint-frontend:
     runs-on: ubuntu-latest
@@ -210,6 +229,39 @@ jobs:
           FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
           FIREBASE_PROJECT_ID: demo-carbontrace
 
+  security-audit:
+    name: security-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Instalar auditor
+        run: pip install pip-audit==2.10.1
+      - name: Auditar dependencias Python
+        run: |
+          mkdir -p qa-results
+          pip-audit -r backend/requirements.txt --format json --output qa-results/pip-audit.json
+      - name: Auditar dependencias npm (altas e criticas)
+        if: always()
+        working-directory: frontend
+        run: |
+          mkdir -p ../qa-results
+          npm audit --audit-level=high --json > ../qa-results/npm-audit.json
+      - name: Guardar resultados das auditorias
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-audit-${{ github.sha }}
+          path: qa-results/
+          if-no-files-found: warn
+          retention-days: 14
+
   hosting:
     name: Publicar Firebase Hosting
     runs-on: ubuntu-latest
@@ -220,6 +272,7 @@ jobs:
       - build-frontend
       - deny-all
       - gitleaks
+      - security-audit
 
     if: >-
       (github.event_name == 'pull_request' &&
@@ -339,6 +392,7 @@ jobs:
       - build-frontend
       - deny-all
       - gitleaks
+      - security-audit
 
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 

@@ -1,0 +1,10 @@
+<testsuites id="" name="" tests="3" failures="0" skipped="0" errors="0" time="24.155044999999998">
+<testsuite name="real.spec.ts" timestamp="2026-12-05T01:22:23.426Z" hostname="" tests="3" failures="0" skipped="0" time="21.775" errors="0">
+<testcase name="J1-J3 real: cadastro, consumo, recarga, fator original e logout" classname="real.spec.ts" time="11.918">
+</testcase>
+<testcase name="J4 e J5 reais: snapshots, filtros, exportações e isolamento" classname="real.spec.ts" time="6.639">
+</testcase>
+<testcase name="API indisponível oferece recuperação real" classname="real.spec.ts" time="3.218">
+</testcase>
+</testsuite>
+</testsuites>

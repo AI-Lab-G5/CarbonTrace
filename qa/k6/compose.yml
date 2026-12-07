@@ -1,0 +1,20 @@
+services:
+  k6:
+    image: grafana/k6:2.4.0
+    user: "${QA_UID:-1000}:${QA_GID:-1000}"
+    working_dir: /work
+    environment:
+      NO_PROXY: localhost,127.0.0.1,backend
+      no_proxy: localhost,127.0.0.1,backend
+      K6_API_URL: http://backend:8000
+      K6_FIXTURE: /work/qa-results/k6-input.json
+      K6_SUMMARY: /work/qa-results/k6-summary.json
+    volumes:
+      - ../..:/work:ro
+      - ../../qa-results:/work/qa-results:rw
+    command: run qa/k6/carga.js
+    networks: [local]
+networks:
+  local:
+    external: true
+    name: "${COMPOSE_NETWORK:-carbontrace_default}"

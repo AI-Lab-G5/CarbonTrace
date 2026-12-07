@@ -1,0 +1,41 @@
+{
+  "at": "2026-12-05T01:14:21.513578+00:00",
+  "sha": "6dd39332bbd4bbd260aecbd40fdd39ce31ad19f9",
+  "probe_duration_seconds": 1.8186743409999053,
+  "results": [
+    {
+      "endpoint": "https://carbontrace-g5.web.app/",
+      "http": 200
+    },
+    {
+      "endpoint": "https://carbontrace-g5.web.app/version.json",
+      "http": 200
+    },
+    {
+      "endpoint": "https://carbontrace-c6fd6.web.app/",
+      "http": 200
+    },
+    {
+      "endpoint": "https://carbontrace-c6fd6.web.app/version.json",
+      "http": 200
+    },
+    {
+      "endpoint": "https://carbontrace-api-tyn2.onrender.com/healthz",
+      "http": 200,
+      "body": {
+        "status": "ok",
+        "servico": "carbontrace-api",
+        "emulador": false,
+        "commit": "6dd39332bbd4bbd260aecbd40fdd39ce31ad19f9"
+      }
+    },
+    {
+      "endpoint": "https://carbontrace-api-tyn2.onrender.com/readyz",
+      "http": 200,
+      "body": {
+        "status": "pronto",
+        "dependencia": "firestore"
+      }
+    }
+  ]
+}

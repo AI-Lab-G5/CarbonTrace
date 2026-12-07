@@ -1,0 +1,10 @@
+
+Running 3 tests using 1 worker
+
+(node:17552) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 frontend/e2e/real.spec.ts:28:1 › J1-J3 real: cadastro, consumo, recarga, fator original e logout (11.9s)
+  ✓  2 frontend/e2e/real.spec.ts:110:1 › J4 e J5 reais: snapshots, filtros, exportações e isolamento (6.6s)
+  ✓  3 frontend/e2e/real.spec.ts:207:1 › API indisponível oferece recuperação real (3.2s)
+
+  3 passed (24.2s)
